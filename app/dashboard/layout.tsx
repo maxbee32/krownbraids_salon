@@ -32,7 +32,7 @@ type StatusIcon = ComponentType<SVGProps<SVGSVGElement>>;
 interface StatusPresentation {
   label: string;
   color: string;
-  background: string;
+  bg: string;
   icon: StatusIcon;
 }
 
@@ -83,56 +83,56 @@ const formatStatus = (status: string): StatusPresentation => {
     PENDING_APPROVAL: {
       label: "Pending review",
       color: "text-[#95651F]",
-      background: "bg-[#F8EED9] border-[#EAD9B5]",
+      bg: "bg-[#F8EED9] border-[#EAD9B5]",
       icon: ClockIcon,
     },
 
     PENDING: {
       label: "Pending review",
       color: "text-[#95651F]",
-      background: "bg-[#F8EED9] border-[#EAD9B5]",
+      bg: "bg-[#F8EED9] border-[#EAD9B5]",
       icon: ClockIcon,
     },
 
     REVIEW: {
       label: "In review",
       color: "text-[#95651F]",
-      background: "bg-[#F8EED9] border-[#EAD9B5]",
+      bg: "bg-[#F8EED9] border-[#EAD9B5]",
       icon: ClockIcon,
     },
 
     APPROVED: {
       label: "Active",
       color: "text-[#54734E]",
-      background: "bg-[#EAF1E6] border-[#D4E2CD]",
+      bg: "bg-[#EAF1E6] border-[#D4E2CD]",
       icon: CheckCircleIcon,
     },
 
     ACTIVE: {
       label: "Active",
       color: "text-[#54734E]",
-      background: "bg-[#EAF1E6] border-[#D4E2CD]",
+      bg: "bg-[#EAF1E6] border-[#D4E2CD]",
       icon: CheckCircleIcon,
     },
 
     COMPLETED: {
       label: "Active",
       color: "text-[#54734E]",
-      background: "bg-[#EAF1E6] border-[#D4E2CD]",
+      bg: "bg-[#EAF1E6] border-[#D4E2CD]",
       icon: CheckCircleIcon,
     },
 
     REJECTED: {
       label: "Declined",
       color: "text-[#A34E43]",
-      background: "bg-[#F8E9E6] border-[#EBD2CC]",
+      bg: "bg-[#F8E9E6] border-[#EBD2CC]",
       icon: XCircleIcon,
     },
 
     DECLINED: {
       label: "Declined",
       color: "text-[#A34E43]",
-      background: "bg-[#F8E9E6] border-[#EBD2CC]",
+      bg: "bg-[#F8E9E6] border-[#EBD2CC]",
       icon: XCircleIcon,
     },
   };
@@ -547,10 +547,10 @@ export default function DashboardLayout({
 
       <div className="relative min-h-screen md:pl-72">
         <TopBar
-          pageLabel={pageLabel}
-          status={statusLabel}
-          onOpenSidebar={() => setSidebarOpen(true)}
-        />
+  pageLabel={pageLabel}
+  status={statusLabel}
+  onOpenSidebar={() => setSidebarOpen(true)}
+/>
 
         <main className="mx-auto w-full max-w-[1600px] px-4 py-5 sm:px-6 md:px-8 md:py-8">
           {children}

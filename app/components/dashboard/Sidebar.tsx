@@ -124,7 +124,15 @@ const ALWAYS_ALLOWED_REJECTED = [
   "/dashboard/support",
 ];
 
-const NAV_ITEMS = [
+type NavItem = {
+  href: string;
+  label: string;
+  icon: typeof HomeIcon;
+  activeIcon: typeof HomeSolid;
+  exact?: boolean;
+};
+
+const NAV_ITEMS: NavItem[] = [
   {
     href: "/dashboard",
     label: "Overview",
@@ -187,7 +195,7 @@ const NAV_ITEMS = [
     icon: LifebuoyIcon,
     activeIcon: LifebuoySolid,
   },
-] as const;
+] ;
 
 const normaliseStatus = (status?: string): string =>
   (status || "").trim().toUpperCase();

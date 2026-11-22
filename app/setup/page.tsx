@@ -687,15 +687,16 @@ export default function SetupPage() {
           salonStatus = salon.status;
 
           if (
-            [
-              "PAYMENT_CONFIRMED",
-              "PENDING_APPROVAL",
-              "APPROVED",
-              "ACTIVE",
-            ].includes(salonStatus)
-          ) {
-            break;
-          }
+  salonStatus !== null &&
+  [
+    "PAYMENT_CONFIRMED",
+    "PENDING_APPROVAL",
+    "APPROVED",
+    "ACTIVE",
+  ].includes(salonStatus)
+) {
+  break;
+}
         }
 
         if (attempt < 2) {
