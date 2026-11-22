@@ -1,6 +1,8 @@
-// app/dashboard/setup/page.tsx
+
 "use client";
+
 import { useState, useEffect } from "react";
+import type { Dispatch, SetStateAction } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { loadStripe } from "@stripe/stripe-js";
@@ -8,6 +10,7 @@ import {
   EmbeddedCheckoutProvider,
   EmbeddedCheckout,
 } from "@stripe/react-stripe-js";
+
 import {
   BuildingOfficeIcon,
   PhoneIcon,
@@ -20,6 +23,10 @@ import {
   ArrowLeftIcon,
   ClockIcon,
   MapPinIcon,
+  ArrowRightIcon,
+  SparklesIcon,
+  LockClosedIcon,
+  CheckIcon,
 } from "@heroicons/react/24/outline";
 
 const stripePromise = loadStripe(
@@ -27,7 +34,7 @@ const stripePromise = loadStripe(
 );
 
 /* ------------------------------------------------------------------ */
-/*  Types                                                              */
+/* Types                                                               */
 /* ------------------------------------------------------------------ */
 
 interface BusinessData {
@@ -97,20 +104,69 @@ const STEP_INDEX: Record<string, number> = {
 };
 
 const STEPS = [
-  { id: "business", label: "Business", icon: BuildingOfficeIcon },
-  { id: "plan", label: "Plan", icon: CreditCardIcon },
-  { id: "payment", label: "Payment", icon: ShieldCheckIcon },
-  { id: "review", label: "Review", icon: CheckCircleIcon },
+  {
+    id: "business",
+    label: "Business details",
+    description: "Tell us about your salon",
+    icon: BuildingOfficeIcon,
+  },
+  {
+    id: "plan",
+    label: "Choose a plan",
+    description: "Find the right subscription",
+    icon: CreditCardIcon,
+  },
+  {
+    id: "payment",
+    label: "Payment",
+    description: "Secure your subscription",
+    icon: ShieldCheckIcon,
+  },
+  {
+    id: "review",
+    label: "Confirmation",
+    description: "Your application is submitted",
+    icon: CheckCircleIcon,
+  },
 ];
 
-const SUBMITTED_STATUSES = ["PENDING_APPROVAL", "APPROVED", "ACTIVE"];
+const SUBMITTED_STATUSES = [
+  "PENDING_APPROVAL",
+  "APPROVED",
+  "ACTIVE",
+];
 
 /* ------------------------------------------------------------------ */
-/*  Page                                                               */
+/* Shared styles                                                       */
+/* ------------------------------------------------------------------ */
+
+const COLORS = {
+  brown: "#302719",
+  accent: "#9A6426",
+  accentHover: "#80521F",
+  muted: "#74664F",
+  border: "#E6DDCA",
+};
+
+const inputClass =
+  "w-full rounded-xl border border-[#E6DDCA] bg-white px-4 py-3 text-sm text-[#302719] placeholder:text-[#A99C85] outline-none transition-all focus:border-[#9A6426] focus:ring-4 focus:ring-[#9A6426]/10 disabled:cursor-not-allowed disabled:bg-[#F8F5EE] disabled:opacity-70";
+
+const labelClass =
+  "mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-[#74664F]";
+
+const primaryButtonClass =
+  "inline-flex items-center justify-center gap-2 rounded-xl bg-[#9A6426] px-5 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:bg-[#80521F] hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50";
+
+const secondaryButtonClass =
+  "inline-flex items-center justify-center gap-2 rounded-xl border border-[#E6DDCA] bg-white px-5 py-3 text-sm font-semibold text-[#74664F] transition-all hover:border-[#C9B58F] hover:bg-[#FAF7F0] hover:text-[#302719] disabled:cursor-not-allowed disabled:opacity-50";
+
+/* ------------------------------------------------------------------ */
+/* Page                                                                */
 /* ------------------------------------------------------------------ */
 
 export default function SetupPage() {
   const router = useRouter();
+
   const [currentStep, setCurrentStep] = useState(0);
   const [loading, setLoading] = useState(false);
   const [alert, setAlert] = useState<Alert | null>(null);
@@ -137,17 +193,20 @@ export default function SetupPage() {
   const [requiresPayment, setRequiresPayment] = useState(false);
   const [nextStep, setNextStep] = useState<string>("BUSINESS");
 
-  // ── Stripe embedded checkout state ──
+  // Stripe checkout state
   const [clientSecret, setClientSecret] = useState<string | null>(null);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const [verifyingPayment, setVerifyingPayment] = useState(false);
 
-  /* ---------- Data fetching ---------- */
+  /* ---------------------------------------------------------------- */
+  /* Data fetching                                                     */
+  /* ---------------------------------------------------------------- */
 
   const fetchPlans = async () => {
     try {
       setPlansLoading(true);
+
       const response = await fetch("/api/auth/subscription/plan", {
         method: "GET",
         cache: "no-store",
@@ -155,10 +214,14 @@ export default function SetupPage() {
 
       if (response.ok) {
         const data = await response.json();
+
         const plansArray = Array.isArray(data)
           ? data
           : data.data || data.plans || [];
-        setPlans(plansArray);
+
+        setPlans(
+          plansArray.filter((plan: Plan) => plan.active !== false)
+        );
       } else {
         setPlans([]);
       }
@@ -173,16 +236,23 @@ export default function SetupPage() {
   const loadOnboardingProgress = async () => {
     try {
       setLoadingOnboarding(true);
+
       const token = localStorage.getItem("adminToken");
+
       if (!token) {
-        setCurrentStep(0);
+        router.replace("/login");
         return;
       }
 
-      const response = await fetch("/api/auth/business/salons/onboarding", {
-        method: "GET",
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const response = await fetch(
+        "/api/auth/business/salons/onboarding",
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
 
       if (response.ok) {
         const data: OnboardingState = await response.json();
@@ -201,18 +271,24 @@ export default function SetupPage() {
           try {
             const salonRes = await fetch(
               `/api/auth/business/salons/${data.salonId}`,
-              { headers: { Authorization: `Bearer ${token}` } }
+              {
+                headers: {
+                  Authorization: `Bearer ${token}`,
+                },
+              }
             );
+
             if (salonRes.ok) {
               const salonJson = await salonRes.json();
               const salon = salonJson.data || salonJson;
+
               if (SUBMITTED_STATUSES.includes(salon.status)) {
                 router.replace("/pending");
                 return;
               }
             }
           } catch {
-            // Non-fatal — continue with normal flow
+            // Continue with the onboarding flow.
           }
         }
 
@@ -225,6 +301,7 @@ export default function SetupPage() {
 
         if (data.businessData) {
           setBusinessData(data.businessData);
+
           localStorage.setItem(
             "setupBusinessData",
             JSON.stringify(data.businessData)
@@ -233,11 +310,16 @@ export default function SetupPage() {
 
         if (data.salonId) {
           setSalonId(data.salonId);
-          localStorage.setItem("setupSalonId", String(data.salonId));
+
+          localStorage.setItem(
+            "setupSalonId",
+            String(data.salonId)
+          );
         }
 
         if (data.selectedPlanId) {
           setSelectedPlanId(data.selectedPlanId);
+
           localStorage.setItem(
             "setupSelectedPlanId",
             String(data.selectedPlanId)
@@ -247,6 +329,10 @@ export default function SetupPage() {
         }
       } else if (response.status === 404) {
         setCurrentStep(0);
+      } else if (response.status === 401 || response.status === 403) {
+        localStorage.removeItem("adminToken");
+        localStorage.removeItem("adminData");
+        router.replace("/login");
       }
     } catch (error) {
       console.warn("Error loading onboarding progress:", error);
@@ -257,23 +343,56 @@ export default function SetupPage() {
 
   useEffect(() => {
     const token = localStorage.getItem("adminToken");
+
     if (!token) {
-      router.push("/login");
+      router.replace("/login");
       return;
     }
+
     fetchPlans();
     loadOnboardingProgress();
+
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router]);
+
+  /* ---------------------------------------------------------------- */
+  /* Helpers                                                           */
+  /* ---------------------------------------------------------------- */
+
+  const showAlert = (
+    type: "success" | "error",
+    message: string
+  ) => {
+    setAlert({ type, message });
+
+    window.setTimeout(() => {
+      setAlert((current) =>
+        current?.message === message ? null : current
+      );
+    }, 5000);
+  };
 
   const handleLogout = () => {
     localStorage.removeItem("adminToken");
     localStorage.removeItem("adminData");
     localStorage.removeItem("setupSalonId");
+    localStorage.removeItem("setupSelectedPlanId");
+    localStorage.removeItem("setupBusinessData");
+
     router.push("/login");
   };
 
-  /* ---------- Save onboarding (PUT) ---------- */
+  const hasValidBusinessData = () => {
+    return Boolean(
+      businessData.name.trim() ||
+        businessData.address.trim() ||
+        businessData.city.trim()
+    );
+  };
+
+  /* ---------------------------------------------------------------- */
+  /* Save onboarding                                                   */
+  /* ---------------------------------------------------------------- */
 
   const saveOnboardingProgress = async (
     stepName: string,
@@ -281,9 +400,11 @@ export default function SetupPage() {
   ): Promise<OnboardingState | null> => {
     try {
       const token = localStorage.getItem("adminToken");
+
       if (!token) return null;
 
-      const effectivePlanId = planIdOverride ?? selectedPlanId;
+      const effectivePlanId =
+        planIdOverride ?? selectedPlanId;
 
       const payload: Record<string, unknown> = {
         salonId,
@@ -299,25 +420,26 @@ export default function SetupPage() {
         payload.selectedPlanId = effectivePlanId;
       }
 
-      console.log("[save-onboarding] payload:", JSON.stringify(payload));
-
-      const response = await fetch("/api/auth/business/salons/onboarding", {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(payload),
-      });
+      const response = await fetch(
+        "/api/auth/business/salons/onboarding",
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(payload),
+        }
+      );
 
       if (!response.ok) {
-        const err = await response.json().catch(() => ({}));
-        console.error("Save onboarding failed:", err);
+        const error = await response.json().catch(() => ({}));
+
+        console.error("Save onboarding failed:", error);
         return null;
       }
 
       const data: OnboardingState = await response.json();
-      console.log("[save-onboarding] response:", data);
 
       setNextStep(data.nextStep || stepName);
       setRequiresPayment(Boolean(data.requiresPayment));
@@ -325,13 +447,28 @@ export default function SetupPage() {
 
       if (data.salonId) {
         setSalonId(data.salonId);
-        localStorage.setItem("setupSalonId", String(data.salonId));
+
+        localStorage.setItem(
+          "setupSalonId",
+          String(data.salonId)
+        );
       }
+
       if (data.selectedPlanId) {
         setSelectedPlanId(data.selectedPlanId);
+
         localStorage.setItem(
           "setupSelectedPlanId",
           String(data.selectedPlanId)
+        );
+      }
+
+      if (data.businessData) {
+        setBusinessData(data.businessData);
+
+        localStorage.setItem(
+          "setupBusinessData",
+          JSON.stringify(data.businessData)
         );
       }
 
@@ -342,36 +479,34 @@ export default function SetupPage() {
     }
   };
 
-  const hasValidBusinessData = () => {
-    return Boolean(
-      businessData.name?.trim() ||
-        businessData.address?.trim() ||
-        businessData.city?.trim()
-    );
-  };
-
-  /* ---------- Actions ---------- */
-
-  const showAlert = (type: "success" | "error", message: string) => {
-    setAlert({ type, message });
-    setTimeout(() => setAlert(null), 5000);
-  };
+  /* ---------------------------------------------------------------- */
+  /* Step actions                                                      */
+  /* ---------------------------------------------------------------- */
 
   const handleBusinessSubmit = async () => {
-    if (!businessData.name.trim())
-      return showAlert("error", "Please enter your salon name");
-    if (!businessData.address.trim())
-      return showAlert("error", "Please enter your address");
-    if (!businessData.city.trim())
-      return showAlert("error", "Please enter your city");
-    if (!businessData.postalCode.trim())
-      return showAlert("error", "Please enter your postcode");
+    if (!businessData.name.trim()) {
+      return showAlert("error", "Please enter your salon name.");
+    }
+
+    if (!businessData.address.trim()) {
+      return showAlert("error", "Please enter your salon address.");
+    }
+
+    if (!businessData.city.trim()) {
+      return showAlert("error", "Please enter your city.");
+    }
+
+    if (!businessData.postalCode.trim()) {
+      return showAlert("error", "Please enter your postcode.");
+    }
 
     setLoading(true);
+
     try {
       const token = localStorage.getItem("adminToken");
+
       if (!token) {
-        showAlert("error", "Please sign in again");
+        showAlert("error", "Please sign in again.");
         router.push("/login");
         return;
       }
@@ -379,99 +514,135 @@ export default function SetupPage() {
       const saved = await saveOnboardingProgress("BUSINESS");
 
       if (saved) {
-        showAlert("success", "Business registered successfully.");
+        showAlert(
+          "success",
+          "Your business details have been saved."
+        );
+
         setCurrentStep(STEP_INDEX[saved.nextStep] ?? 1);
       } else {
-        showAlert("error", "Failed to register business");
+        showAlert(
+          "error",
+          "We could not save your business details. Please try again."
+        );
       }
     } catch (error) {
       console.error("Registration error:", error);
-      showAlert("error", "Connection error. Please try again.");
+
+      showAlert(
+        "error",
+        "Connection error. Please try again."
+      );
     } finally {
       setLoading(false);
     }
   };
 
   const handlePlanSelect = async (planId: number) => {
+    if (loading) return;
+
     setSelectedPlanId(planId);
     setLoading(true);
 
-    const chosen = plans.find((p) => p.id === planId);
+    const chosen = plans.find((plan) => plan.id === planId);
+
     const chosenIsTrial = chosen
       ? chosen.trialDays > 0 || chosen.monthlyPrice === 0
       : true;
-
-    console.log("[plan-select] chosen:", chosen);
-    console.log("[plan-select] chosenIsTrial:", chosenIsTrial);
 
     try {
       const saved = await saveOnboardingProgress("PLAN", planId);
 
       if (!saved) {
-        showAlert("error", "Failed to save plan");
+        showAlert("error", "We could not save your selected plan.");
         return;
       }
 
       let nextIdx = chosenIsTrial ? 3 : 2;
 
       const serverIdx = STEP_INDEX[saved.nextStep];
+
       if (serverIdx != null && serverIdx > nextIdx) {
         nextIdx = serverIdx;
       }
 
-      console.log("[plan-select] advancing to step index:", nextIdx);
       setCurrentStep(nextIdx);
 
       if (chosenIsTrial) {
-        showAlert("success", "Free trial activated — waiting for approval.");
+        showAlert(
+          "success",
+          "Your free plan has been selected successfully."
+        );
       }
     } catch (error) {
-      console.warn("Progress save failed:", error);
+      console.warn("Plan selection failed:", error);
+
+      showAlert(
+        "error",
+        "Something went wrong while selecting your plan."
+      );
     } finally {
       setLoading(false);
     }
   };
 
-  // ── Stripe: create session, open embedded form ──
+  /* ---------------------------------------------------------------- */
+  /* Stripe payment                                                    */
+  /* ---------------------------------------------------------------- */
+
   const handlePayment = async () => {
-    if (!selectedPlanId) return showAlert("error", "Please select a plan");
+    if (!selectedPlanId) {
+      return showAlert("error", "Please select a plan.");
+    }
 
     setPreparing(true);
+
     try {
       const token = localStorage.getItem("adminToken");
+
       if (!token || !salonId) {
-        showAlert("error", "Session expired. Please try again.");
+        showAlert(
+          "error",
+          "Your session has expired. Please sign in again."
+        );
         return;
       }
 
-      const response = await fetch("/api/auth/payment/initialize", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          salonId,
-          planId: selectedPlanId,
-        }),
-      });
+      const response = await fetch(
+        "/api/auth/payment/initialize",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            salonId,
+            planId: selectedPlanId,
+          }),
+        }
+      );
 
       const data = await response.json();
 
-      if (!response.ok || !data.success || !data.clientSecret) {
+      if (
+        !response.ok ||
+        !data.success ||
+        !data.clientSecret
+      ) {
         throw new Error(
-          data.message || "Payment initialization failed. Please try again."
+          data.message ||
+            "Payment initialization failed. Please try again."
         );
       }
 
-      // Persist onboarding state
       await saveOnboardingProgress("PAYMENT");
 
-      // Open embedded checkout
       setClientSecret(data.clientSecret);
       setCheckoutOpen(true);
     } catch (error) {
       console.error("Payment error:", error);
+
       showAlert(
         "error",
         error instanceof Error
@@ -483,314 +654,504 @@ export default function SetupPage() {
     }
   };
 
-  // Verify with backend that payment was received by the webhook
   const verifyPaymentAndAdvance = async () => {
     const token = localStorage.getItem("adminToken");
+
     if (!token || !salonId) {
-      showAlert("error", "Session expired.");
+      showAlert("error", "Your session has expired.");
       return;
     }
 
+    if (verifyingPayment) return;
+
     setVerifyingPayment(true);
+
     try {
-      // Poll up to 3 times with 1.5s between — gives the webhook time to land
       let salonStatus: string | null = null;
 
+      // Allow the webhook time to update the salon record.
       for (let attempt = 0; attempt < 3; attempt++) {
-        const res = await fetch(`/api/auth/business/salons/${salonId}`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (res.ok) {
-          const json = await res.json();
+        const response = await fetch(
+          `/api/auth/business/salons/${salonId}`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }
+        );
+
+        if (response.ok) {
+          const json = await response.json();
           const salon = json.data || json;
+
           salonStatus = salon.status;
 
           if (
-            salonStatus === "PAYMENT_CONFIRMED" ||
-            salonStatus === "PENDING_APPROVAL" ||
-            salonStatus === "APPROVED" ||
-            salonStatus === "ACTIVE"
+            [
+              "PAYMENT_CONFIRMED",
+              "PENDING_APPROVAL",
+              "APPROVED",
+              "ACTIVE",
+            ].includes(salonStatus)
           ) {
             break;
           }
         }
 
-        // Wait before retrying
-        await new Promise((r) => setTimeout(r, 1500));
+        if (attempt < 2) {
+          await new Promise((resolve) =>
+            window.setTimeout(resolve, 1500)
+          );
+        }
       }
 
       if (
-        salonStatus === "PAYMENT_CONFIRMED" ||
-        salonStatus === "PENDING_APPROVAL" ||
-        salonStatus === "APPROVED" ||
-        salonStatus === "ACTIVE"
+        [
+          "PAYMENT_CONFIRMED",
+          "PENDING_APPROVAL",
+          "APPROVED",
+          "ACTIVE",
+        ].includes(salonStatus ?? "")
       ) {
-        // Payment confirmed — advance
         setCheckoutOpen(false);
         setClientSecret(null);
         setCurrentStep(3);
+
         showAlert(
           "success",
-          "Payment confirmed! Your salon is now pending approval."
+          "Payment confirmed. Your salon registration is now being reviewed."
         );
       } else {
-        // Webhook may still be processing
         showAlert(
           "error",
-          "Payment is still processing. Please wait a moment and try again."
+          "Your payment is still processing. Please wait a moment and try again."
         );
       }
     } catch (error) {
-      console.error("Verification error:", error);
-      showAlert("error", "Could not verify payment. Please try again.");
+      console.error("Payment verification error:", error);
+
+      showAlert(
+        "error",
+        "We could not verify your payment. Please try again."
+      );
     } finally {
       setVerifyingPayment(false);
     }
   };
 
-  // Called by Stripe onComplete OR by the manual "Continue" button
   const handleCheckoutComplete = async () => {
     await verifyPaymentAndAdvance();
   };
 
+  /* ---------------------------------------------------------------- */
+  /* Navigation                                                        */
+  /* ---------------------------------------------------------------- */
+
   const goToStep = async (stepIdx: number) => {
     if (stepIdx < 0 || stepIdx >= STEPS.length) return;
+    if (loading) return;
+
+    // Do not allow editing business details after salon creation.
     if (stepIdx === 0 && salonId) return;
+
+    // Do not allow skipping forward.
+    if (stepIdx > currentStep) return;
 
     setCurrentStep(stepIdx);
 
     const stepName =
-      Object.keys(STEP_INDEX).find((k) => STEP_INDEX[k] === stepIdx) ||
-      "BUSINESS";
+      Object.keys(STEP_INDEX).find(
+        (key) => STEP_INDEX[key] === stepIdx
+      ) || "BUSINESS";
 
-    if (stepIdx === 0) {
-      return;
+    if (stepIdx !== 0) {
+      await saveOnboardingProgress(stepName);
     }
-
-    await saveOnboardingProgress(stepName);
   };
 
-  const selectedPlan = plans.find((p) => p.id === selectedPlanId);
-  const isTrialPlan = Boolean(
-    selectedPlan &&
-      (selectedPlan.trialDays > 0 || selectedPlan.monthlyPrice === 0)
+  const selectedPlan = plans.find(
+    (plan) => plan.id === selectedPlanId
   );
 
-  /* ---------- Loading ---------- */
+  const isTrialPlan = Boolean(
+    selectedPlan &&
+      (selectedPlan.trialDays > 0 ||
+        selectedPlan.monthlyPrice === 0)
+  );
+
+  /* ---------------------------------------------------------------- */
+  /* Loading screen                                                    */
+  /* ---------------------------------------------------------------- */
 
   if (loadingOnboarding) {
     return (
-      <div className="relative min-h-screen w-full flex items-center justify-center overflow-hidden bg-gradient-to-br from-slate-900 via-purple-950 to-slate-900">
-        <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-purple-500/20 rounded-full blur-3xl animate-pulse" />
-        <div className="absolute bottom-1/4 right-1/4 w-80 h-80 bg-pink-500/20 rounded-full blur-3xl animate-pulse delay-1000" />
-
-        <div className="relative z-10 text-center">
-          <div className="relative mx-auto">
-            <div className="h-16 w-16 animate-spin rounded-full border-4 border-purple-500/20 border-t-cyan-400" />
-            <div className="absolute inset-0 h-16 w-16 rounded-full border-4 border-transparent border-r-purple-300/30 animate-pulse" />
+      <div className="flex min-h-screen items-center justify-center bg-[#E9D9A9] px-5">
+        <div className="text-center">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-white shadow-sm">
+            <div className="h-8 w-8 animate-spin rounded-full border-[3px] border-[#E6DDCA] border-t-[#9A6426]" />
           </div>
-          <p className="text-white/40 mt-4 text-sm font-medium">
-            Loading your progress
+
+          <p className="mt-5 text-sm font-semibold text-[#302719]">
+            Preparing your salon setup
+          </p>
+
+          <p className="mt-1 text-xs text-[#74664F]">
+            Restoring your onboarding progress...
           </p>
         </div>
       </div>
     );
   }
 
-  /* ---------- Page ---------- */
+  /* ---------------------------------------------------------------- */
+  /* Main page                                                         */
+  /* ---------------------------------------------------------------- */
 
   return (
-    <div className="relative min-h-screen w-full overflow-hidden bg-gradient-to-br from-slate-900 via-purple-950 to-slate-900">
-      <div className="fixed inset-0 w-full h-full z-0">
-        <div className="relative w-full h-full">
-          <Image
-            src="/assets/styke-12.webp"
-            alt="Background"
-            fill
-            priority
-            className="object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-br from-black/70 via-black/50 to-black/70" />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/60" />
-        </div>
-      </div>
-
-      <div className="pointer-events-none fixed inset-0 z-0">
-        <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-purple-500/20 rounded-full blur-3xl animate-pulse" />
-        <div className="absolute bottom-1/4 right-1/4 w-80 h-80 bg-pink-500/20 rounded-full blur-3xl animate-pulse delay-1000" />
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-cyan-500/5 rounded-full blur-3xl" />
-      </div>
-
+    <div className="min-h-screen bg-[#E9D9A9] px-4 py-6 sm:px-6 sm:py-10">
+      {/* Alert */}
       {alert && (
-        <div className="fixed top-4 left-0 right-0 z-[9999] flex justify-center px-4">
+        <div className="fixed left-0 right-0 top-4 z-[9999] flex justify-center px-4">
           <div
             role="alert"
-            className={`w-full max-w-md rounded-2xl shadow-2xl shadow-black/40 backdrop-blur-2xl p-4 flex items-start gap-3 border ${
+            className={`flex w-full max-w-md items-start gap-3 rounded-2xl border bg-white px-4 py-4 shadow-xl ${
               alert.type === "success"
-                ? "bg-emerald-500/10 border-emerald-500/30"
-                : "bg-red-500/10 border-red-500/30"
+                ? "border-emerald-200"
+                : "border-red-200"
             }`}
           >
-            {alert.type === "success" ? (
-              <CheckCircleIcon className="h-5 w-5 text-emerald-400 flex-shrink-0 mt-0.5" />
-            ) : (
-              <XMarkIcon className="h-5 w-5 text-red-400 flex-shrink-0 mt-0.5" />
-            )}
             <div
-              className={`flex-1 text-sm ${
-                alert.type === "success" ? "text-emerald-200" : "text-red-200"
+              className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full ${
+                alert.type === "success"
+                  ? "bg-emerald-50 text-emerald-600"
+                  : "bg-red-50 text-red-600"
               }`}
             >
-              {alert.message}
+              {alert.type === "success" ? (
+                <CheckCircleIcon className="h-5 w-5" />
+              ) : (
+                <XMarkIcon className="h-5 w-5" />
+              )}
             </div>
+
+            <p className="flex-1 pt-1 text-sm text-[#302719]">
+              {alert.message}
+            </p>
+
             <button
+              type="button"
               onClick={() => setAlert(null)}
-              className="text-white/40 hover:text-white flex-shrink-0"
+              className="text-[#A99C85] transition hover:text-[#302719]"
+              aria-label="Dismiss notification"
             >
-              <XMarkIcon className="h-4 w-4" />
+              <XMarkIcon className="h-5 w-5" />
             </button>
           </div>
         </div>
       )}
 
-      <div className="relative z-10 min-h-screen flex items-center justify-center px-4 py-8">
-        <div className="w-full max-w-6xl">
-          <div className="text-center mb-6">
-            <div className="flex items-center justify-center gap-3 mb-1">
-              <span className="font-display text-lg font-extrabold tracking-tight text-white">
-                KROWN
-                <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-400">
-                  BRAIDS
-                </span>
-              </span>
+      <div className="mx-auto max-w-7xl">
+        {/* Top navigation */}
+        <header className="mb-7 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <Image
+              src="/assets/img/Krownbraids Crowned Beauty Logo.png"
+              alt="KrownBraids"
+              width={48}
+              height={48}
+              className="h-11 w-11 rounded-xl object-contain"
+              priority
+            />
+
+            <div>
+              <p className="text-base font-extrabold tracking-tight text-[#302719]">
+                KROWN<span className="text-[#9A6426]">BRAIDS</span>
+              </p>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#74664F]">
+                Salon partner portal
+              </p>
             </div>
-            <p className="text-cyan-300/70 text-[11px] tracking-[0.3em] uppercase font-semibold">
-              Salon setup
-            </p>
-            <h2 className="text-2xl md:text-3xl font-bold text-white mt-3">
-              {currentStep === 0 && "Register your business"}
-              {currentStep === 1 && "Choose your plan"}
-              {currentStep === 2 && "Complete payment"}
-              {currentStep === 3 &&
-                (isTrialPlan ? "Free trial active" : "Setup complete")}
-            </h2>
-            <p className="text-white/50 text-sm mt-1">
-              {currentStep === 0 && "Tell us about your salon"}
-              {currentStep === 1 && "Select the plan that suits your business"}
-              {currentStep === 2 && "Secure payment to activate your salon"}
-              {currentStep === 3 && "Your salon is now being reviewed"}
-            </p>
           </div>
 
-          <div className="relative backdrop-blur-2xl bg-white/5 rounded-3xl border border-white/10 shadow-2xl shadow-black/30 overflow-hidden">
-            <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-cyan-400 to-transparent" />
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="rounded-xl border border-[#D7C69F] bg-white/50 px-4 py-2.5 text-xs font-semibold text-[#74664F] transition hover:bg-white hover:text-[#302719]"
+          >
+            Sign out
+          </button>
+        </header>
 
-            <div className="pointer-events-none absolute -bottom-20 -left-20 w-40 h-40 bg-purple-500/10 rounded-full blur-2xl" />
-            <div className="pointer-events-none absolute -bottom-20 -right-20 w-40 h-40 bg-cyan-500/10 rounded-full blur-2xl" />
+        {/* Page heading */}
+        <div className="mb-7">
+          <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-[#D7C69F] bg-white/40 px-3 py-1.5">
+            <SparklesIcon className="h-3.5 w-3.5 text-[#9A6426]" />
+            <span className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#80521F]">
+              Salon onboarding
+            </span>
+          </div>
 
-            <div className="relative p-6 sm:p-8">
-              <div className="mb-6">
-                <div className="flex items-start justify-between">
-                  {STEPS.map((step, index) => {
-                    const isActive = index <= currentStep;
-                    const isCurrent = index === currentStep;
-                    const Icon = step.icon;
+          <h1 className="text-2xl font-extrabold tracking-tight text-[#302719] sm:text-3xl">
+            Set up your salon
+          </h1>
 
-                    return (
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#74664F]">
+            Complete a few steps to bring your salon onto KrownBraids.
+            You can save your progress and continue later.
+          </p>
+        </div>
+
+        {/* Main workspace */}
+        <div className="grid overflow-hidden rounded-3xl border border-[#E6DDCA] bg-white shadow-[0_20px_60px_rgba(65,48,20,0.12)] lg:grid-cols-[290px_minmax(0,1fr)]">
+          {/* Sidebar */}
+          <aside className="relative overflow-hidden bg-[#302719] px-6 py-7 text-white lg:px-7 lg:py-9">
+            <div className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full border border-white/[0.06]" />
+            <div className="pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full border border-white/[0.06]" />
+            <div className="pointer-events-none absolute -bottom-20 -left-20 h-56 w-56 rounded-full bg-[#9A6426]/10 blur-3xl" />
+
+            <div className="relative">
+              <div className="mb-8 hidden lg:block">
+                <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#D6B77D]">
+                  Your journey
+                </p>
+
+                <h2 className="mt-3 text-xl font-bold leading-snug">
+                  Everything your salon needs to get started.
+                </h2>
+
+                <p className="mt-2 text-xs leading-relaxed text-white/50">
+                  Follow the steps below to complete your salon registration.
+                </p>
+              </div>
+
+              {/* Desktop step navigation */}
+              <div className="hidden space-y-2 lg:block">
+                {STEPS.map((step, index) => {
+                  const Icon = step.icon;
+                  const completed = index < currentStep;
+                  const active = index === currentStep;
+                  const clickable = index <= currentStep;
+
+                  return (
+                    <button
+                      key={step.id}
+                      type="button"
+                      disabled={!clickable || loading}
+                      onClick={() => goToStep(index)}
+                      className={`group flex w-full items-center gap-3 rounded-2xl p-3 text-left transition ${
+                        active
+                          ? "bg-white text-[#302719] shadow-lg"
+                          : completed
+                          ? "bg-white/[0.08] text-white hover:bg-white/[0.12]"
+                          : "cursor-not-allowed text-white/35"
+                      }`}
+                    >
                       <div
-                        key={step.id}
-                        className="flex flex-col items-center flex-1 relative"
+                        className={`flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl ${
+                          active
+                            ? "bg-[#F3E8D0] text-[#9A6426]"
+                            : completed
+                            ? "bg-[#9A6426]/20 text-[#D6B77D]"
+                            : "bg-white/[0.07] text-white/35"
+                        }`}
                       >
-                        <button
-                          onClick={() => isActive && goToStep(index)}
-                          disabled={!isActive}
-                          className={`w-10 h-10 rounded-full flex items-center justify-center transition-all border ${
-                            isCurrent
-                              ? "bg-gradient-to-r from-cyan-500 to-purple-500 text-white border-transparent shadow-lg shadow-purple-500/30"
-                              : isActive
-                              ? "bg-cyan-500/15 text-cyan-300 border-cyan-400/30"
-                              : "bg-white/5 text-white/30 border-white/10 cursor-not-allowed"
-                          }`}
-                        >
-                          <Icon className="h-4.5 w-4.5" />
-                        </button>
-                        <span
-                          className={`text-[10px] mt-2 text-center tracking-wide ${
-                            isCurrent
-                              ? "text-cyan-300 font-semibold"
-                              : isActive
-                              ? "text-white/60"
-                              : "text-white/25"
+                        {completed ? (
+                          <CheckIcon className="h-5 w-5" />
+                        ) : (
+                          <Icon className="h-5 w-5" />
+                        )}
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <p
+                          className={`text-xs font-bold ${
+                            active ? "text-[#302719]" : ""
                           }`}
                         >
                           {step.label}
-                        </span>
-                        {index < STEPS.length - 1 && (
-                          <div
-                            className={`absolute top-5 left-[60%] w-[80%] h-px ${
-                              index < currentStep
-                                ? "bg-gradient-to-r from-cyan-400/60 to-purple-400/60"
-                                : "bg-white/10"
-                            }`}
-                          />
-                        )}
+                        </p>
+
+                        <p
+                          className={`mt-1 text-[10px] ${
+                            active
+                              ? "text-[#74664F]"
+                              : "text-white/40"
+                          }`}
+                        >
+                          {step.description}
+                        </p>
                       </div>
-                    );
-                  })}
+
+                      {active && (
+                        <ArrowRightIcon className="h-4 w-4 text-[#9A6426]" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Mobile progress */}
+              <div className="lg:hidden">
+                <div className="mb-4 flex items-center justify-between">
+                  <p className="text-xs font-semibold text-white">
+                    Step {currentStep + 1} of {STEPS.length}
+                  </p>
+
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#D6B77D]">
+                    {Math.round(
+                      ((currentStep + 1) / STEPS.length) * 100
+                    )}
+                    % complete
+                  </p>
+                </div>
+
+                <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
+                  <div
+                    className="h-full rounded-full bg-[#D6B77D] transition-all duration-500"
+                    style={{
+                      width: `${
+                        ((currentStep + 1) / STEPS.length) * 100
+                      }%`,
+                    }}
+                  />
+                </div>
+
+                <div className="mt-4 flex items-center gap-2">
+                  {STEPS.map((step, index) => (
+                    <div
+                      key={step.id}
+                      className={`h-1 flex-1 rounded-full ${
+                        index <= currentStep
+                          ? "bg-[#D6B77D]"
+                          : "bg-white/15"
+                      }`}
+                    />
+                  ))}
                 </div>
               </div>
 
-              <div className="min-h-[360px]">
+              {/* Sidebar footer */}
+              <div className="mt-10 hidden border-t border-white/10 pt-6 lg:block">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-white/10 text-[#D6B77D]">
+                    <ShieldCheckIcon className="h-5 w-5" />
+                  </div>
+
+                  <div>
+                    <p className="text-xs font-semibold text-white">
+                      Secure onboarding
+                    </p>
+
+                    <p className="mt-1 text-[10px] leading-relaxed text-white/40">
+                      Your business information and payment details are handled securely.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </aside>
+
+          {/* Main content */}
+          <main className="min-w-0 px-5 py-7 sm:px-8 sm:py-9 lg:px-10 lg:py-10">
+            <div className="mb-7 flex items-start justify-between gap-4 border-b border-[#EDE5D5] pb-6">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#9A6426]">
+                  Step {currentStep + 1}
+                </p>
+
+                <h2 className="mt-2 text-xl font-extrabold tracking-tight text-[#302719] sm:text-2xl">
+                  {currentStep === 0 && "Business information"}
+                  {currentStep === 1 && "Choose your subscription"}
+                  {currentStep === 2 && "Complete your payment"}
+                  {currentStep === 3 && "Registration confirmation"}
+                </h2>
+
+                <p className="mt-1.5 text-xs leading-relaxed text-[#81745F] sm:text-sm">
+                  {currentStep === 0 &&
+                    "Enter your salon details so customers can find and recognise your business."}
+                  {currentStep === 1 &&
+                    "Compare the available plans and select the one that works for your salon."}
+                  {currentStep === 2 &&
+                    "Review your subscription and complete payment securely."}
+                  {currentStep === 3 &&
+                    "Your registration has been received. Here is what happens next."}
+                </p>
+              </div>
+
+              <div className="hidden h-12 w-12 flex-shrink-0 items-center justify-center rounded-2xl bg-[#F8F3E8] text-[#9A6426] sm:flex">
                 {currentStep === 0 && (
-                  <BusinessRegistration
-                    data={businessData}
-                    setData={setBusinessData}
-                    onSubmit={handleBusinessSubmit}
-                    loading={loading}
-                    onLogout={handleLogout}
-                  />
+                  <BuildingOfficeIcon className="h-6 w-6" />
                 )}
-
                 {currentStep === 1 && (
-                  <PlanSelection
-                    plans={plans}
-                    selectedPlanId={selectedPlanId}
-                    defaultPlanId={defaultPlanId}
-                    onSelectPlan={handlePlanSelect}
-                    loading={plansLoading || loading}
-                    onBack={() => goToStep(0)}
-                  />
+                  <CreditCardIcon className="h-6 w-6" />
                 )}
-
                 {currentStep === 2 && (
-                  <PaymentStep
-                    selectedPlan={selectedPlan}
-                    onPay={handlePayment}
-                    loading={loading || preparing}
-                    onBack={() => goToStep(1)}
-                  />
+                  <ShieldCheckIcon className="h-6 w-6" />
                 )}
-
                 {currentStep === 3 && (
-                  <ReviewStep
-                    isTrial={isTrialPlan}
-                    planName={selectedPlan?.name ?? ""}
-                  />
+                  <CheckCircleIcon className="h-6 w-6" />
                 )}
               </div>
             </div>
-          </div>
 
-          <p className="text-center text-white/20 text-[10px] mt-6 tracking-widest uppercase">
-            KrownBraids · {new Date().getFullYear()}
-          </p>
+            <div className="min-h-[380px]">
+              {currentStep === 0 && (
+                <BusinessRegistration
+                  data={businessData}
+                  setData={setBusinessData}
+                  onSubmit={handleBusinessSubmit}
+                  loading={loading}
+                  onLogout={handleLogout}
+                />
+              )}
+
+              {currentStep === 1 && (
+                <PlanSelection
+                  plans={plans}
+                  selectedPlanId={selectedPlanId}
+                  defaultPlanId={defaultPlanId}
+                  onSelectPlan={handlePlanSelect}
+                  loading={plansLoading || loading}
+                  onBack={() => goToStep(0)}
+                />
+              )}
+
+              {currentStep === 2 && (
+                <PaymentStep
+                  selectedPlan={selectedPlan}
+                  onPay={handlePayment}
+                  loading={loading || preparing}
+                  onBack={() => goToStep(1)}
+                />
+              )}
+
+              {currentStep === 3 && (
+                <ReviewStep
+                  isTrial={isTrialPlan}
+                  planName={selectedPlan?.name ?? ""}
+                  trialDays={selectedPlan?.trialDays ?? 0}
+                />
+              )}
+            </div>
+
+            <div className="mt-9 flex flex-col items-center justify-between gap-3 border-t border-[#EDE5D5] pt-5 sm:flex-row">
+              <p className="text-[10px] text-[#A99C85]">
+                KrownBraids · {new Date().getFullYear()}
+              </p>
+
+              <div className="flex items-center gap-1.5 text-[10px] text-[#A99C85]">
+                <LockClosedIcon className="h-3.5 w-3.5" />
+                Secure salon registration
+              </div>
+            </div>
+          </main>
         </div>
       </div>
 
-      {/* ── Stripe embedded checkout modal ── */}
+      {/* Stripe embedded checkout */}
       {checkoutOpen && clientSecret && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#302719]/70 p-3 backdrop-blur-sm sm:p-6"
           onClick={() => {
             if (!verifyingPayment) {
               setCheckoutOpen(false);
@@ -799,14 +1160,19 @@ export default function SetupPage() {
           }}
         >
           <div
-            className="relative w-full max-w-lg overflow-y-auto rounded-2xl bg-white shadow-2xl"
-            style={{ maxHeight: "90vh" }}
-            onClick={(e) => e.stopPropagation()}
+            className="relative max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-3xl bg-white shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
           >
-            <div className="sticky top-0 flex items-center justify-between rounded-t-2xl border-b border-neutral-200 bg-white px-5 py-3">
-              <h3 className="font-semibold text-neutral-900">
-                Complete payment
-              </h3>
+            <div className="sticky top-0 flex items-center justify-between border-b border-[#EDE5D5] bg-white px-5 py-4">
+              <div>
+                <p className="text-sm font-bold text-[#302719]">
+                  Complete payment
+                </p>
+                <p className="mt-0.5 text-[10px] text-[#81745F]">
+                  Secure checkout powered by Stripe
+                </p>
+              </div>
+
               <button
                 type="button"
                 onClick={() => {
@@ -815,15 +1181,15 @@ export default function SetupPage() {
                     setClientSecret(null);
                   }
                 }}
-                className="rounded p-1 text-neutral-500 hover:text-neutral-900 disabled:opacity-50"
                 disabled={verifyingPayment}
-                aria-label="Close"
+                aria-label="Close checkout"
+                className="rounded-xl p-2 text-[#A99C85] transition hover:bg-[#F8F5EE] hover:text-[#302719] disabled:opacity-50"
               >
                 <XMarkIcon className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="p-2">
+            <div className="p-3 sm:p-5">
               <EmbeddedCheckoutProvider
                 stripe={stripePromise}
                 options={{
@@ -835,41 +1201,27 @@ export default function SetupPage() {
               </EmbeddedCheckoutProvider>
             </div>
 
-            {/* Fallback — ensures the user can advance even if onComplete doesn't fire */}
-            <div className="border-t border-neutral-200 bg-neutral-50 px-5 py-4">
-              <p className="text-xs text-neutral-500 mb-2 text-center">
-                Paid already? Click below to confirm and continue.
+            <div className="border-t border-[#EDE5D5] bg-[#FAF8F3] px-5 py-4">
+              <p className="mb-3 text-center text-xs text-[#81745F]">
+                Already completed payment? You can check its status below.
               </p>
+
               <button
+                type="button"
                 onClick={handleCheckoutComplete}
                 disabled={verifyingPayment}
-                className="w-full py-2.5 rounded-xl bg-neutral-900 text-white text-sm font-medium hover:bg-neutral-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                className={`${primaryButtonClass} w-full`}
               >
                 {verifyingPayment ? (
                   <>
-                    <svg
-                      className="animate-spin h-4 w-4"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                    >
-                      <circle
-                        className="opacity-25"
-                        cx="12"
-                        cy="12"
-                        r="10"
-                        stroke="currentColor"
-                        strokeWidth="4"
-                      />
-                      <path
-                        className="opacity-75"
-                        fill="currentColor"
-                        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                      />
-                    </svg>
-                    Verifying payment…
+                    <Spinner />
+                    Verifying payment...
                   </>
                 ) : (
-                  "Continue to Review"
+                  <>
+                    Confirm payment
+                    <ArrowRightIcon className="h-4 w-4" />
+                  </>
                 )}
               </button>
             </div>
@@ -881,7 +1233,7 @@ export default function SetupPage() {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Step 1 — Business registration                                     */
+/* Step 1 — Business registration                                      */
 /* ------------------------------------------------------------------ */
 
 function BusinessRegistration({
@@ -892,168 +1244,207 @@ function BusinessRegistration({
   onLogout,
 }: {
   data: BusinessData;
-  setData: React.Dispatch<React.SetStateAction<BusinessData>>;
+  setData: Dispatch<SetStateAction<BusinessData>>;
   onSubmit: () => void;
   loading: boolean;
   onLogout: () => void;
 }) {
-  const inputClass =
-    "w-full bg-white/5 border border-white/10 rounded-xl pl-10 pr-3 py-2.5 text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-cyan-400/50 focus:ring-2 focus:ring-cyan-400/20 transition-all";
-  const inputNoIconClass =
-    "w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-cyan-400/50 focus:ring-2 focus:ring-cyan-400/20 transition-all";
-  const labelClass =
-    "block text-white/50 text-[10px] uppercase tracking-wider mb-1.5 font-semibold";
+  const update = (patch: Partial<BusinessData>) => {
+    setData((previous) => ({
+      ...previous,
+      ...patch,
+    }));
+  };
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3">
-        <div className="col-span-2">
-          <label className={labelClass}>Salon name *</label>
-          <div className="relative">
-            <BuildingOfficeIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-white/30" />
-            <input
-              type="text"
-              value={data.name}
-              onChange={(e) => setData({ ...data, name: e.target.value })}
-              className={inputClass}
-              placeholder="Your salon name"
-              disabled={loading}
-              required
-            />
-          </div>
-        </div>
-
-        <div className="col-span-2">
-          <label className={labelClass}>Description</label>
-          <textarea
-            value={data.description}
-            onChange={(e) => setData({ ...data, description: e.target.value })}
-            className={`${inputNoIconClass} resize-none`}
-            placeholder="A short description of your salon…"
-            rows={2}
-            disabled={loading}
-          />
-        </div>
-
-        <div>
-          <label className={labelClass}>Email</label>
-          <div className="relative">
-            <EnvelopeIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-white/30" />
-            <input
-              type="email"
-              value={data.email}
-              onChange={(e) => setData({ ...data, email: e.target.value })}
-              className={inputClass}
-              placeholder="you@salon.co.uk"
-              disabled={loading}
-            />
-          </div>
-        </div>
-
-        <div>
-          <label className={labelClass}>Phone</label>
-          <div className="relative">
-            <PhoneIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-white/30" />
-            <input
-              type="tel"
-              value={data.phoneNumber}
-              onChange={(e) =>
-                setData({ ...data, phoneNumber: e.target.value })
-              }
-              className={inputClass}
-              placeholder="07123 456789"
-              disabled={loading}
-            />
-          </div>
-        </div>
-
-        <div className="col-span-2">
-          <label className={labelClass}>Website</label>
-          <div className="relative">
-            <GlobeAltIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-white/30" />
-            <input
-              type="url"
-              value={data.website}
-              onChange={(e) => setData({ ...data, website: e.target.value })}
-              className={inputClass}
-              placeholder="https://yoursalon.co.uk"
-              disabled={loading}
-            />
-          </div>
-        </div>
-
-        <PostcodeAddressFields
-          postalCode={data.postalCode}
-          address={data.address}
-          city={data.city}
-          onChange={(patch) => setData({ ...data, ...patch })}
-          disabled={loading}
-          inputClass={inputClass}
-          inputNoIconClass={inputNoIconClass}
-          labelClass={labelClass}
+    <div className="space-y-7">
+      {/* Business identity */}
+      <section>
+        <SectionHeading
+          title="Business identity"
+          description="Start with the details customers will recognise."
         />
 
-        <div className="col-span-2">
-          <label className={labelClass}>Country</label>
-          <select
-            value={data.country}
-            onChange={(e) => setData({ ...data, country: e.target.value })}
-            className={`${inputNoIconClass} [color-scheme:dark]`}
-            disabled={loading}
-          >
-            <option value="United Kingdom" className="bg-slate-900 text-white">
-              United Kingdom
-            </option>
-          </select>
-          <p className="text-white/30 text-[10px] mt-1">
-            Currently we only operate in the UK
-          </p>
-        </div>
-      </div>
+        <div className="mt-5 space-y-5">
+          <div>
+            <label className={labelClass}>
+              Salon name <span className="text-[#9A6426]">*</span>
+            </label>
 
-      <div className="flex flex-col sm:flex-row gap-2 pt-3 border-t border-white/[0.06]">
+            <div className="relative">
+              <BuildingOfficeIcon className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#A99C85]" />
+
+              <input
+                type="text"
+                value={data.name}
+                onChange={(event) =>
+                  update({ name: event.target.value })
+                }
+                className={`${inputClass} pl-12`}
+                placeholder="e.g. Crowned Beauty Studio"
+                disabled={loading}
+                required
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className={labelClass}>
+              Business description
+            </label>
+
+            <textarea
+              value={data.description}
+              onChange={(event) =>
+                update({ description: event.target.value })
+              }
+              className={`${inputClass} resize-none`}
+              placeholder="Tell customers a little about your salon, your services and what makes your business special..."
+              rows={4}
+              disabled={loading}
+            />
+
+            <p className="mt-1.5 text-right text-[10px] text-[#A99C85]">
+              A short introduction helps customers understand your salon.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Contact details */}
+      <section className="border-t border-[#EDE5D5] pt-6">
+        <SectionHeading
+          title="Contact information"
+          description="How customers can reach your salon."
+        />
+
+        <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2">
+          <div>
+            <label className={labelClass}>Business email</label>
+
+            <div className="relative">
+              <EnvelopeIcon className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#A99C85]" />
+
+              <input
+                type="email"
+                value={data.email}
+                onChange={(event) =>
+                  update({ email: event.target.value })
+                }
+                className={`${inputClass} pl-12`}
+                placeholder="hello@yoursalon.co.uk"
+                disabled={loading}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className={labelClass}>Phone number</label>
+
+            <div className="relative">
+              <PhoneIcon className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#A99C85]" />
+
+              <input
+                type="tel"
+                value={data.phoneNumber}
+                onChange={(event) =>
+                  update({ phoneNumber: event.target.value })
+                }
+                className={`${inputClass} pl-12`}
+                placeholder="07123 456789"
+                disabled={loading}
+              />
+            </div>
+          </div>
+
+          <div className="sm:col-span-2">
+            <label className={labelClass}>Website</label>
+
+            <div className="relative">
+              <GlobeAltIcon className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#A99C85]" />
+
+              <input
+                type="url"
+                value={data.website}
+                onChange={(event) =>
+                  update({ website: event.target.value })
+                }
+                className={`${inputClass} pl-12`}
+                placeholder="https://www.yoursalon.co.uk"
+                disabled={loading}
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Address */}
+      <section className="border-t border-[#EDE5D5] pt-6">
+        <SectionHeading
+          title="Salon location"
+          description="Add the address where customers can visit your salon."
+        />
+
+        <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2">
+          <PostcodeAddressFields
+            postalCode={data.postalCode}
+            address={data.address}
+            city={data.city}
+            onChange={update}
+            disabled={loading}
+          />
+
+          <div className="sm:col-span-2">
+            <label className={labelClass}>Country</label>
+
+            <select
+              value={data.country}
+              onChange={(event) =>
+                update({ country: event.target.value })
+              }
+              className={inputClass}
+              disabled={loading}
+            >
+              <option value="United Kingdom">
+                United Kingdom
+              </option>
+            </select>
+
+            <p className="mt-1.5 text-[10px] text-[#A99C85]">
+              KrownBraids currently operates in the United Kingdom.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Actions */}
+      <div className="flex flex-col-reverse gap-3 border-t border-[#EDE5D5] pt-6 sm:flex-row sm:items-center sm:justify-between">
         <button
-          onClick={onLogout}
           type="button"
-          className="px-4 py-2.5 text-sm text-white/50 hover:text-white transition-colors flex items-center justify-center gap-1.5"
+          onClick={onLogout}
+          className={secondaryButtonClass}
         >
           <ArrowLeftIcon className="h-4 w-4" />
           Return to sign in
         </button>
+
         <button
+          type="button"
           onClick={onSubmit}
           disabled={loading}
-          className="flex-1 relative bg-gradient-to-r from-cyan-500 to-purple-500 rounded-xl py-3 text-sm font-semibold text-white hover:shadow-lg hover:shadow-purple-500/30 transition-all duration-300 group overflow-hidden disabled:opacity-60"
+          className={primaryButtonClass}
         >
-          <span className="relative z-10 flex items-center justify-center gap-2">
-            {loading ? (
-              <>
-                <svg
-                  className="animate-spin h-4 w-4"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                >
-                  <circle
-                    className="opacity-25"
-                    cx="12"
-                    cy="12"
-                    r="10"
-                    stroke="currentColor"
-                    strokeWidth="4"
-                  />
-                  <path
-                    className="opacity-75"
-                    fill="currentColor"
-                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                  />
-                </svg>
-                Registering…
-              </>
-            ) : (
-              <>Continue to plans</>
-            )}
-          </span>
-          <div className="absolute inset-0 bg-gradient-to-r from-cyan-400 to-purple-400 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+          {loading ? (
+            <>
+              <Spinner />
+              Saving business...
+            </>
+          ) : (
+            <>
+              Continue to plans
+              <ArrowRightIcon className="h-4 w-4" />
+            </>
+          )}
         </button>
       </div>
     </div>
@@ -1061,7 +1452,31 @@ function BusinessRegistration({
 }
 
 /* ------------------------------------------------------------------ */
-/*  Postcode → Address dropdown                                        */
+/* Reusable section heading                                            */
+/* ------------------------------------------------------------------ */
+
+function SectionHeading({
+  title,
+  description,
+}: {
+  title: string;
+  description: string;
+}) {
+  return (
+    <div>
+      <h3 className="text-sm font-bold text-[#302719]">
+        {title}
+      </h3>
+
+      <p className="mt-1 text-xs text-[#81745F]">
+        {description}
+      </p>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Postcode → Address lookup                                           */
 /* ------------------------------------------------------------------ */
 
 function PostcodeAddressFields({
@@ -1070,22 +1485,12 @@ function PostcodeAddressFields({
   city,
   onChange,
   disabled,
-  inputClass,
-  inputNoIconClass,
-  labelClass,
 }: {
   postalCode: string;
   address: string;
   city: string;
-  onChange: (patch: {
-    postalCode?: string;
-    address?: string;
-    city?: string;
-  }) => void;
+  onChange: (patch: Partial<BusinessData>) => void;
   disabled?: boolean;
-  inputClass: string;
-  inputNoIconClass: string;
-  labelClass: string;
 }) {
   const [addresses, setAddresses] = useState<AddressOption[]>([]);
   const [lookupLoading, setLookupLoading] = useState(false);
@@ -1093,8 +1498,18 @@ function PostcodeAddressFields({
 
   const lookupPostcode = async () => {
     const cleaned = postalCode.trim().replace(/\s+/g, "");
+
     if (!cleaned) {
-      setLookupError("Enter a postcode first");
+      setLookupError("Enter a postcode first.");
+      return;
+    }
+
+    const apiKey = process.env.NEXT_PUBLIC_IDEAL_POSTCODES_API_KEY;
+
+    if (!apiKey) {
+      setLookupError(
+        "Address lookup is not configured. You can enter the address manually."
+      );
       return;
     }
 
@@ -1103,144 +1518,218 @@ function PostcodeAddressFields({
     setAddresses([]);
 
     try {
-      const apiKey =
-  process.env.NEXT_PUBLIC_IDEAL_POSTCODES_API_KEY ||
-  "ak_ZqHfoW4m65DOrrGcg0HV84YFJOBfa";
-      const res = await fetch(
+      const response = await fetch(
         `https://api.ideal-postcodes.co.uk/v1/postcodes/${encodeURIComponent(
           cleaned
-        )}?api_key=${apiKey}`
+        )}?api_key=${encodeURIComponent(apiKey)}`
       );
 
-      if (!res.ok) {
-        setLookupError("Could not find addresses for that postcode");
+      if (!response.ok) {
+        setLookupError(
+          "We could not find addresses for that postcode."
+        );
         return;
       }
 
-      const json = await res.json();
+      const json = await response.json();
       const results = json?.result ?? [];
 
       if (!results.length) {
-        setLookupError("No addresses found for that postcode");
+        setLookupError(
+          "No addresses were found for that postcode."
+        );
         return;
       }
 
-      const options: AddressOption[] = results.map((r: any) => ({
-        line_1: r.line_1 || "",
-        line_2: r.line_2 || "",
-        post_town: r.post_town || "",
-        postcode: r.postcode || "",
-      }));
+      const options: AddressOption[] = results.map(
+        (result: AddressOption) => ({
+          line_1: result.line_1 || "",
+          line_2: result.line_2 || "",
+          post_town: result.post_town || "",
+          postcode: result.postcode || "",
+        })
+      );
 
       setAddresses(options);
 
       if (options.length === 1) {
         applyAddress(options[0]);
       }
-    } catch (err) {
-      console.error("Postcode lookup failed:", err);
-      setLookupError("Address lookup failed. Please try again.");
+    } catch (error) {
+      console.error("Postcode lookup failed:", error);
+
+      setLookupError(
+        "Address lookup failed. Please try again or enter your address manually."
+      );
     } finally {
       setLookupLoading(false);
     }
   };
 
-  const applyAddress = (addr: AddressOption) => {
+  const applyAddress = (selected: AddressOption) => {
     onChange({
-      address: [addr.line_1, addr.line_2].filter(Boolean).join(", "),
-      city: addr.post_town,
-      postalCode: addr.postcode,
+      address: [selected.line_1, selected.line_2]
+        .filter(Boolean)
+        .join(", "),
+      city: selected.post_town,
+      postalCode: selected.postcode,
     });
+
     setAddresses([]);
     setLookupError(null);
   };
 
-  const selectClass =
-    "w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-400/50 focus:ring-2 focus:ring-cyan-400/20 transition-all [color-scheme:dark]";
-
-  const optionClass = "bg-slate-900 text-white";
-
   return (
     <>
-      <div className="col-span-2">
-        <label className={labelClass}>Postcode *</label>
-        <div className="flex gap-2">
+      <div className="sm:col-span-2">
+        <label className={labelClass}>
+          UK postcode <span className="text-[#9A6426]">*</span>
+        </label>
+
+        <div className="flex flex-col gap-2 sm:flex-row">
           <div className="relative flex-1">
-            <MapPinIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-white/30" />
+            <MapPinIcon className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#A99C85]" />
+
             <input
               type="text"
               value={postalCode}
-              onChange={(e) => onChange({ postalCode: e.target.value })}
-              onBlur={lookupPostcode}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
+              onChange={(event) => {
+                onChange({
+                  postalCode: event.target.value,
+                });
+
+                setLookupError(null);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
                   lookupPostcode();
                 }
               }}
-              className={inputClass}
-              placeholder="SW1A 1AA"
+              className={`${inputClass} pl-12`}
+              placeholder="e.g. SW1A 1AA"
               disabled={disabled || lookupLoading}
             />
           </div>
+
           <button
             type="button"
             onClick={lookupPostcode}
             disabled={disabled || lookupLoading}
-            className="px-4 py-2.5 rounded-xl text-sm font-medium bg-white/5 hover:bg-white/10 border border-white/10 transition-all disabled:opacity-60 whitespace-nowrap"
+            className={secondaryButtonClass}
           >
-            {lookupLoading ? "Searching…" : "Find address"}
+            {lookupLoading ? (
+              <>
+                <Spinner />
+                Searching...
+              </>
+            ) : (
+              <>
+                <MapPinIcon className="h-4 w-4" />
+                Find address
+              </>
+            )}
           </button>
         </div>
+
         {lookupError && (
-          <p className="text-red-400 text-xs mt-1.5">{lookupError}</p>
+          <p className="mt-2 text-xs text-red-600">
+            {lookupError}
+          </p>
         )}
       </div>
 
       {addresses.length > 0 && (
-        <div className="col-span-2">
+        <div className="sm:col-span-2">
           <label className={labelClass}>
-            Select address * ({addresses.length} found)
+            Select your address
           </label>
+
           <select
-            onChange={(e) => {
-              const idx = parseInt(e.target.value, 10);
-              if (!isNaN(idx)) applyAddress(addresses[idx]);
-            }}
             defaultValue=""
-            className={selectClass}
+            onChange={(event) => {
+              const index = Number(event.target.value);
+
+              if (
+                event.target.value !== "" &&
+                addresses[index]
+              ) {
+                applyAddress(addresses[index]);
+              }
+            }}
+            className={inputClass}
             disabled={disabled}
           >
-            <option value="" disabled className={optionClass}>
-              Choose an address…
+            <option value="" disabled>
+              Choose an address...
             </option>
-            {addresses.map((a, i) => (
-              <option key={i} value={i} className={optionClass}>
-                {[a.line_1, a.line_2].filter(Boolean).join(", ")}
+
+            {addresses.map((item, index) => (
+              <option key={index} value={index}>
+                {[item.line_1, item.line_2, item.post_town]
+                  .filter(Boolean)
+                  .join(", ")}
               </option>
             ))}
           </select>
         </div>
       )}
 
-      {address && (
-        <div className="col-span-2">
-          <label className={labelClass}>Confirmed address</label>
-          <div className="bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white/80">
-            {address}
-            {city && <span className="text-white/50"> · {city}</span>}
-            {postalCode && (
-              <span className="text-white/50"> · {postalCode}</span>
-            )}
-          </div>
+      <div className="sm:col-span-2">
+        <label className={labelClass}>
+          Street address <span className="text-[#9A6426]">*</span>
+        </label>
+
+        <input
+          type="text"
+          value={address}
+          onChange={(event) =>
+            onChange({ address: event.target.value })
+          }
+          className={inputClass}
+          placeholder="Building number and street name"
+          disabled={disabled}
+        />
+      </div>
+
+      <div>
+        <label className={labelClass}>
+          Town / City <span className="text-[#9A6426]">*</span>
+        </label>
+
+        <input
+          type="text"
+          value={city}
+          onChange={(event) =>
+            onChange({ city: event.target.value })
+          }
+          className={inputClass}
+          placeholder="e.g. London"
+          disabled={disabled}
+        />
+      </div>
+
+      <div>
+        <label className={labelClass}>Postcode confirmation</label>
+
+        <div className="flex min-h-[46px] items-center gap-2 rounded-xl border border-[#E6DDCA] bg-[#FAF8F3] px-4 py-3">
+          <MapPinIcon className="h-4 w-4 flex-shrink-0 text-[#9A6426]" />
+
+          <span className="text-sm font-medium text-[#74664F]">
+            {postalCode || "Your postcode"}
+          </span>
+
+          {address && city && (
+            <CheckCircleIcon className="ml-auto h-4 w-4 text-emerald-600" />
+          )}
         </div>
-      )}
+      </div>
     </>
   );
 }
 
 /* ------------------------------------------------------------------ */
-/*  Step 2 — Plan selection (block cards)                              */
+/* Step 2 — Plan selection                                             */
 /* ------------------------------------------------------------------ */
 
 function PlanSelection({
@@ -1260,17 +1749,44 @@ function PlanSelection({
 }) {
   if (loading) {
     return (
-      <div className="text-center py-12">
-        <div className="h-10 w-10 animate-spin rounded-full border-4 border-purple-500/30 border-t-cyan-400 mx-auto" />
-        <p className="text-white/40 mt-3 text-sm">Loading plans…</p>
+      <div className="flex min-h-[320px] flex-col items-center justify-center">
+        <Spinner large />
+
+        <p className="mt-4 text-sm font-semibold text-[#302719]">
+          Loading subscription plans
+        </p>
+
+        <p className="mt-1 text-xs text-[#81745F]">
+          Finding the available options for your salon...
+        </p>
       </div>
     );
   }
 
   if (plans.length === 0) {
     return (
-      <div className="text-center py-12">
-        <p className="text-white/40 text-sm">No plans available</p>
+      <div className="flex min-h-[320px] flex-col items-center justify-center text-center">
+        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F8F3E8] text-[#9A6426]">
+          <CreditCardIcon className="h-7 w-7" />
+        </div>
+
+        <h3 className="mt-4 text-base font-bold text-[#302719]">
+          No plans available
+        </h3>
+
+        <p className="mt-2 max-w-sm text-xs leading-relaxed text-[#81745F]">
+          We could not find any available subscription plans.
+          Please try again later.
+        </p>
+
+        <button
+          type="button"
+          onClick={onBack}
+          className={`${secondaryButtonClass} mt-5`}
+        >
+          <ArrowLeftIcon className="h-4 w-4" />
+          Back to business details
+        </button>
       </div>
     );
   }
@@ -1279,149 +1795,218 @@ function PlanSelection({
 
   const getFeatures = (plan: Plan): string[] => {
     const features: string[] = [];
+
     if (plan.maxBookingsPerMonth > 0) {
-      features.push(`${plan.maxBookingsPerMonth} bookings / month`);
+      features.push(
+        `${plan.maxBookingsPerMonth} bookings per month`
+      );
     } else if (plan.maxBookingsPerMonth === 0) {
       features.push("Unlimited bookings");
     }
+
     if (plan.maxServices > 0) {
       features.push(`${plan.maxServices} active services`);
     } else if (plan.maxServices === 0) {
       features.push("Unlimited services");
     }
-    if (plan.onlineBooking) features.push("Online booking");
-    if (plan.analytics) features.push("Revenue analytics");
-    if (plan.prioritySupport) features.push("Priority support");
-    if (plan.customBranding) features.push("Custom branding");
+
+    if (plan.onlineBooking) {
+      features.push("Online booking");
+    }
+
+    if (plan.analytics) {
+      features.push("Revenue analytics");
+    }
+
+    if (plan.prioritySupport) {
+      features.push("Priority support");
+    }
+
+    if (plan.customBranding) {
+      features.push("Custom branding");
+    }
+
     if (plan.trialDays > 0) {
       features.push(`${plan.trialDays}-day free trial`);
     }
+
     return features;
   };
 
   return (
-    <div className="space-y-5">
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+    <div className="space-y-6">
+      <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
+        <div>
+          <h3 className="text-sm font-bold text-[#302719]">
+            Available subscription plans
+          </h3>
+
+          <p className="mt-1 text-xs text-[#81745F]">
+            Select a plan to continue with your registration.
+          </p>
+        </div>
+
+        <p className="text-[10px] font-medium text-[#9A6426]">
+          {plans.length} plan{plans.length === 1 ? "" : "s"} available
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {plans.map((plan) => {
           const active = effectivePlanId === plan.id;
           const isExplicit = selectedPlanId === plan.id;
-          const isFree = plan.trialDays > 0 || plan.monthlyPrice === 0;
+          const isFree =
+            plan.trialDays > 0 || plan.monthlyPrice === 0;
+
           const features = getFeatures(plan);
 
           return (
-            <div
+            <button
               key={plan.id}
+              type="button"
               onClick={() => onSelectPlan(plan.id)}
-              className={`cursor-pointer rounded-2xl border transition-all relative overflow-hidden flex flex-col ${
+              disabled={loading}
+              aria-pressed={active}
+              className={`relative flex min-h-[350px] flex-col overflow-hidden rounded-2xl border p-5 text-left transition-all duration-200 disabled:cursor-wait ${
                 active
-                  ? "border-cyan-400/60 bg-gradient-to-br from-cyan-500/10 to-purple-500/10 shadow-lg shadow-purple-500/20"
-                  : "border-white/10 bg-white/5 hover:border-white/25 hover:bg-white/[0.07]"
+                  ? "border-[#9A6426] bg-[#FBF7EE] shadow-[0_8px_24px_rgba(154,100,38,0.12)] ring-1 ring-[#9A6426]/20"
+                  : "border-[#E6DDCA] bg-white hover:-translate-y-0.5 hover:border-[#C9B58F] hover:shadow-md"
               }`}
             >
               {active && (
-                <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-cyan-400 to-purple-400" />
+                <div className="absolute inset-x-0 top-0 h-1 bg-[#9A6426]" />
               )}
 
-              {plan.popular && !isExplicit && (
-                <div className="absolute top-0 right-0">
-                  <div className="bg-gradient-to-l from-cyan-500 to-purple-500 text-white text-[9px] font-bold px-2.5 py-1 rounded-bl-xl tracking-wider">
-                    POPULAR
-                  </div>
+              {plan.popular && (
+                <span className="absolute right-3 top-3 rounded-full bg-[#F0E3C7] px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-[#80521F]">
+                  Popular
+                </span>
+              )}
+
+              <div className="flex w-full items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 className="text-base font-extrabold text-[#302719]">
+                    {plan.name}
+                  </h3>
+
+                  {plan.description && (
+                    <p className="mt-1 text-xs leading-relaxed text-[#81745F]">
+                      {plan.description}
+                    </p>
+                  )}
                 </div>
-              )}
 
-              {isExplicit && (
-                <div className="absolute top-0 right-0">
-                  <div className="bg-emerald-500/90 text-white text-[9px] font-bold px-2.5 py-1 rounded-bl-xl tracking-wider">
-                    SELECTED
-                  </div>
+                <div
+                  className={`flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full border ${
+                    active
+                      ? "border-[#9A6426] bg-[#9A6426] text-white"
+                      : "border-[#D8CEBC] text-transparent"
+                  }`}
+                >
+                  <CheckIcon className="h-3.5 w-3.5" />
                 </div>
-              )}
+              </div>
 
-              {active && !isExplicit && defaultPlanId === plan.id && (
-                <div className="absolute top-0 right-0">
-                  <div className="bg-emerald-500/90 text-white text-[9px] font-bold px-2.5 py-1 rounded-bl-xl tracking-wider">
-                    CURRENT
-                  </div>
+              <div className="my-6">
+                <div className="flex items-baseline gap-1">
+                  <span className="text-3xl font-extrabold tracking-tight text-[#302719]">
+                    {isFree
+                      ? "Free"
+                      : `£${plan.monthlyPrice}`}
+                  </span>
+
+                  {!isFree && (
+                    <span className="text-xs text-[#81745F]">
+                      / month
+                    </span>
+                  )}
                 </div>
-              )}
 
-              <div className="p-5 flex-1 flex flex-col">
-                <h3 className="text-lg font-semibold text-white">
-                  {plan.name}
-                </h3>
-                {plan.description && (
-                  <p className="text-white/50 text-xs mt-1 leading-snug">
-                    {plan.description}
+                {isFree && plan.trialDays > 0 && (
+                  <p className="mt-1 text-xs font-semibold text-[#9A6426]">
+                    {plan.trialDays} days included
                   </p>
                 )}
 
-                <div className="mt-4 mb-5">
-                  <div className="flex items-baseline gap-1">
-                    <span className="text-3xl font-bold text-white">
-                      {isFree ? "Free" : `£${plan.monthlyPrice}`}
-                    </span>
-                    {!isFree && (
-                      <span className="text-sm text-white/40">/mo</span>
-                    )}
-                  </div>
-                  {isFree && plan.trialDays > 0 && (
-                    <p className="text-[11px] text-cyan-300/80 mt-1">
-                      Free for {Math.round(plan.trialDays / 30)} months
-                    </p>
-                  )}
-                  {!isFree && plan.yearlyPrice > 0 && (
-                    <p className="text-[11px] text-white/40 mt-1">
-                      or £{plan.yearlyPrice}/year
-                    </p>
-                  )}
-                </div>
-
-                <ul className="space-y-2 flex-1">
-                  {features.map((f, i) => (
-                    <li
-                      key={i}
-                      className="flex items-start gap-2 text-[13px] text-white/75"
-                    >
-                      <CheckCircleIcon className="h-4 w-4 text-cyan-400 flex-shrink-0 mt-0.5" />
-                      <span>{f}</span>
-                    </li>
-                  ))}
-                </ul>
-
-                <div className="mt-5 pt-4 border-t border-white/[0.06]">
-                  {active ? (
-                    <div className="flex items-center justify-center gap-1.5 text-[11px] text-cyan-300 font-semibold uppercase tracking-wider">
-                      <CheckCircleIcon className="h-4 w-4" />
-                      {isExplicit ? "Selected" : "Current plan"}
-                    </div>
-                  ) : (
-                    <div className="flex items-center justify-center gap-1.5 text-[11px] text-white/40 uppercase tracking-wider">
-                      Click to select
-                    </div>
-                  )}
-                </div>
+                {!isFree && plan.yearlyPrice > 0 && (
+                  <p className="mt-1 text-xs text-[#81745F]">
+                    Or £{plan.yearlyPrice} per year
+                  </p>
+                )}
               </div>
-            </div>
+
+              <div className="mb-4 h-px w-full bg-[#EDE5D5]" />
+
+              <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.12em] text-[#74664F]">
+                What's included
+              </p>
+
+              <ul className="w-full flex-1 space-y-3">
+                {features.map((feature) => (
+                  <li
+                    key={feature}
+                    className="flex items-start gap-2.5 text-xs text-[#5F5545]"
+                  >
+                    <CheckCircleIcon className="mt-0.5 h-4 w-4 flex-shrink-0 text-[#9A6426]" />
+                    <span>{feature}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="mt-5 w-full border-t border-[#EDE5D5] pt-4">
+                <span
+                  className={`flex items-center justify-center gap-2 text-xs font-bold ${
+                    active
+                      ? "text-[#9A6426]"
+                      : "text-[#81745F]"
+                  }`}
+                >
+                  {active ? (
+                    <>
+                      <CheckCircleIcon className="h-4 w-4" />
+                      {isExplicit ? "Selected plan" : "Current plan"}
+                    </>
+                  ) : (
+                    "Select this plan"
+                  )}
+                </span>
+              </div>
+            </button>
           );
         })}
       </div>
 
-      <div className="flex flex-col sm:flex-row gap-2 pt-3 border-t border-white/[0.06]">
+      <div className="flex flex-col-reverse gap-3 border-t border-[#EDE5D5] pt-6 sm:flex-row sm:items-center sm:justify-between">
         <button
+          type="button"
           onClick={onBack}
-          className="px-4 py-2.5 text-sm text-white/50 hover:text-white transition-colors flex items-center justify-center gap-1.5"
+          className={secondaryButtonClass}
         >
           <ArrowLeftIcon className="h-4 w-4" />
           Back
         </button>
+
         <button
-          onClick={() => effectivePlanId && onSelectPlan(effectivePlanId)}
-          disabled={!effectivePlanId}
-          className="flex-1 relative bg-gradient-to-r from-cyan-500 to-purple-500 rounded-xl py-3 text-sm font-semibold text-white hover:shadow-lg hover:shadow-purple-500/30 transition-all duration-300 group overflow-hidden disabled:opacity-60 disabled:cursor-not-allowed"
+          type="button"
+          onClick={() => {
+            if (effectivePlanId) {
+              onSelectPlan(effectivePlanId);
+            }
+          }}
+          disabled={!effectivePlanId || loading}
+          className={primaryButtonClass}
         >
-          <span className="relative z-10">Continue</span>
-          <div className="absolute inset-0 bg-gradient-to-r from-cyan-400 to-purple-400 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+          {loading ? (
+            <>
+              <Spinner />
+              Saving selection...
+            </>
+          ) : (
+            <>
+              Continue with selected plan
+              <ArrowRightIcon className="h-4 w-4" />
+            </>
+          )}
         </button>
       </div>
     </div>
@@ -1429,7 +2014,7 @@ function PlanSelection({
 }
 
 /* ------------------------------------------------------------------ */
-/*  Step 3 — Payment                                                   */
+/* Step 3 — Payment                                                    */
 /* ------------------------------------------------------------------ */
 
 function PaymentStep({
@@ -1443,233 +2028,336 @@ function PaymentStep({
   loading: boolean;
   onBack: () => void;
 }) {
-  return (
-    <div className="space-y-4">
-      <div className="backdrop-blur-2xl bg-white/5 rounded-2xl p-4 border border-white/10">
-        <div className="flex items-center justify-between gap-4">
-          <div className="min-w-0">
-            <p className="text-white/40 text-[10px] uppercase tracking-wider font-semibold">
-              Plan
-            </p>
-            <p className="text-white font-semibold text-base mt-1 truncate">
-              {selectedPlan?.name || "Not selected"}
-            </p>
-            {selectedPlan?.description && (
-              <p className="text-white/40 text-xs mt-0.5">
-                {selectedPlan.description}
-              </p>
-            )}
-          </div>
-          <div className="text-right flex-shrink-0">
-            <p className="text-white/40 text-[10px] uppercase tracking-wider font-semibold">
-              Amount
-            </p>
-            <p className="text-2xl font-bold text-white mt-1">
-              £{selectedPlan?.monthlyPrice || 0}
-            </p>
-            <p className="text-white/30 text-[10px]">per month</p>
-          </div>
-        </div>
-      </div>
+  if (!selectedPlan) {
+    return (
+      <div className="rounded-2xl border border-[#E6DDCA] bg-[#FAF8F3] p-6 text-center">
+        <p className="text-sm font-semibold text-[#302719]">
+          No subscription plan selected
+        </p>
 
-      <div className="bg-cyan-500/5 border border-cyan-400/20 rounded-xl p-3">
-        <div className="flex items-start gap-2.5">
-          <ShieldCheckIcon className="h-4 w-4 text-cyan-400 flex-shrink-0 mt-0.5" />
-          <div>
-            <p className="text-cyan-300 text-xs font-semibold">
-              Secure payment via Stripe
-            </p>
-            <p className="text-cyan-300/60 text-[11px] mt-0.5">
-              You&apos;ll enter your card details on this page. Your
-              subscription activates immediately after payment.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {selectedPlan && (
-        <div className="backdrop-blur-2xl bg-white/5 rounded-2xl p-4 border border-white/10">
-          <p className="text-white/40 text-[10px] uppercase tracking-wider font-semibold mb-2.5">
-            What&apos;s included
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            {selectedPlan.maxBookingsPerMonth > 0 && (
-              <FeaturePill
-                label={`${selectedPlan.maxBookingsPerMonth} bookings/mo`}
-              />
-            )}
-            {selectedPlan.maxServices > 0 && (
-              <FeaturePill label={`${selectedPlan.maxServices} services`} />
-            )}
-            {selectedPlan.onlineBooking && (
-              <FeaturePill label="Online booking" tone="emerald" />
-            )}
-            {selectedPlan.analytics && (
-              <FeaturePill label="Analytics" tone="cyan" />
-            )}
-            {selectedPlan.prioritySupport && (
-              <FeaturePill label="Priority support" tone="amber" />
-            )}
-            {selectedPlan.customBranding && (
-              <FeaturePill label="Custom branding" tone="purple" />
-            )}
-          </div>
-        </div>
-      )}
-
-      <div className="flex flex-col sm:flex-row gap-2 pt-3 border-t border-white/[0.06]">
         <button
+          type="button"
           onClick={onBack}
-          disabled={loading}
-          className="px-4 py-2.5 text-sm text-white/50 hover:text-white transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50"
+          className={`${secondaryButtonClass} mt-4`}
         >
           <ArrowLeftIcon className="h-4 w-4" />
-          Back
+          Choose a plan
         </button>
+      </div>
+    );
+  }
+
+  const features = [
+    selectedPlan.maxBookingsPerMonth > 0
+      ? `${selectedPlan.maxBookingsPerMonth} bookings per month`
+      : selectedPlan.maxBookingsPerMonth === 0
+      ? "Unlimited bookings"
+      : null,
+    selectedPlan.maxServices > 0
+      ? `${selectedPlan.maxServices} active services`
+      : selectedPlan.maxServices === 0
+      ? "Unlimited services"
+      : null,
+    selectedPlan.onlineBooking ? "Online booking" : null,
+    selectedPlan.analytics ? "Revenue analytics" : null,
+    selectedPlan.prioritySupport ? "Priority support" : null,
+    selectedPlan.customBranding ? "Custom branding" : null,
+  ].filter(Boolean) as string[];
+
+  return (
+    <div className="space-y-6">
+      {/* Order summary */}
+      <div className="overflow-hidden rounded-2xl border border-[#E6DDCA]">
+        <div className="flex items-center justify-between border-b border-[#EDE5D5] bg-[#FAF8F3] px-5 py-4">
+          <div>
+            <p className="text-xs font-bold text-[#302719]">
+              Subscription summary
+            </p>
+
+            <p className="mt-1 text-[10px] text-[#81745F]">
+              Review your selected plan before proceeding.
+            </p>
+          </div>
+
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-[#9A6426]">
+            <CreditCardIcon className="h-5 w-5" />
+          </div>
+        </div>
+
+        <div className="p-5">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#9A6426]">
+                Selected plan
+              </p>
+
+              <h3 className="mt-1 text-lg font-extrabold text-[#302719]">
+                {selectedPlan.name}
+              </h3>
+
+              {selectedPlan.description && (
+                <p className="mt-1 text-xs leading-relaxed text-[#81745F]">
+                  {selectedPlan.description}
+                </p>
+              )}
+            </div>
+
+            <div className="flex-shrink-0 text-right">
+              <p className="text-2xl font-extrabold text-[#302719]">
+                £{selectedPlan.monthlyPrice}
+              </p>
+
+              <p className="text-[10px] text-[#81745F]">
+                per month
+              </p>
+            </div>
+          </div>
+
+          {selectedPlan.yearlyPrice > 0 && (
+            <p className="mt-3 text-xs text-[#81745F]">
+              Annual option: £{selectedPlan.yearlyPrice} per year.
+            </p>
+          )}
+
+          {features.length > 0 && (
+            <div className="mt-6 border-t border-[#EDE5D5] pt-5">
+              <p className="mb-3 text-[10px] font-bold uppercase tracking-wider text-[#74664F]">
+                Included in your plan
+              </p>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {features.map((feature) => (
+                  <div
+                    key={feature}
+                    className="flex items-center gap-2 text-xs text-[#5F5545]"
+                  >
+                    <CheckCircleIcon className="h-4 w-4 flex-shrink-0 text-[#9A6426]" />
+                    {feature}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Payment security */}
+      <div className="flex items-start gap-4 rounded-2xl border border-[#E6DDCA] bg-[#FAF8F3] p-5">
+        <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-[#F0E3C7] text-[#9A6426]">
+          <ShieldCheckIcon className="h-5 w-5" />
+        </div>
+
+        <div>
+          <p className="text-sm font-bold text-[#302719]">
+            Secure checkout with Stripe
+          </p>
+
+          <p className="mt-1 text-xs leading-relaxed text-[#81745F]">
+            Your payment is processed through Stripe's secure
+            checkout. KrownBraids does not directly handle or store
+            your card details.
+          </p>
+        </div>
+      </div>
+
+      {/* Actions */}
+      <div className="flex flex-col-reverse gap-3 border-t border-[#EDE5D5] pt-6 sm:flex-row sm:items-center sm:justify-between">
         <button
+          type="button"
+          onClick={onBack}
+          disabled={loading}
+          className={secondaryButtonClass}
+        >
+          <ArrowLeftIcon className="h-4 w-4" />
+          Back to plans
+        </button>
+
+        <button
+          type="button"
           onClick={onPay}
           disabled={loading}
-          className="flex-1 relative bg-gradient-to-r from-cyan-500 to-purple-500 rounded-xl py-3 text-sm font-semibold text-white hover:shadow-lg hover:shadow-purple-500/30 transition-all duration-300 group overflow-hidden disabled:opacity-60 disabled:cursor-not-allowed"
+          className={primaryButtonClass}
         >
-          <span className="relative z-10 flex items-center justify-center gap-2">
-            {loading ? (
-              <>
-                <svg
-                  className="animate-spin h-4 w-4"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                >
-                  <circle
-                    className="opacity-25"
-                    cx="12"
-                    cy="12"
-                    r="10"
-                    stroke="currentColor"
-                    strokeWidth="4"
-                  />
-                  <path
-                    className="opacity-75"
-                    fill="currentColor"
-                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                  />
-                </svg>
-                Preparing…
-              </>
-            ) : (
-              <>
-                <CreditCardIcon className="h-4 w-4" />
-                Pay £{selectedPlan?.monthlyPrice || 0}/month
-              </>
-            )}
-          </span>
-          <div className="absolute inset-0 bg-gradient-to-r from-cyan-400 to-purple-400 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+          {loading ? (
+            <>
+              <Spinner />
+              Preparing checkout...
+            </>
+          ) : (
+            <>
+              <LockClosedIcon className="h-4 w-4" />
+              Continue to secure payment
+              <ArrowRightIcon className="h-4 w-4" />
+            </>
+          )}
         </button>
       </div>
     </div>
   );
 }
 
-function FeaturePill({
-  label,
-  tone = "default",
-}: {
-  label: string;
-  tone?: "default" | "emerald" | "cyan" | "amber" | "purple";
-}) {
-  const tones: Record<string, string> = {
-    default: "bg-white/5 text-white/60 border-white/10",
-    emerald: "bg-emerald-500/10 text-emerald-300 border-emerald-500/20",
-    cyan: "bg-cyan-500/10 text-cyan-300 border-cyan-500/20",
-    amber: "bg-amber-500/10 text-amber-300 border-amber-500/20",
-    purple: "bg-purple-500/10 text-purple-300 border-purple-500/20",
-  };
-  return (
-    <span
-      className={`text-[10px] font-medium px-2.5 py-1 rounded-full border ${tones[tone]}`}
-    >
-      {label}
-    </span>
-  );
-}
-
 /* ------------------------------------------------------------------ */
-/*  Step 4 — Review                                                    */
+/* Step 4 — Review                                                     */
 /* ------------------------------------------------------------------ */
 
 function ReviewStep({
   isTrial,
   planName,
+  trialDays,
 }: {
   isTrial: boolean;
   planName: string;
+  trialDays: number;
 }) {
   const router = useRouter();
 
   return (
-    <div className="text-center space-y-4 py-2">
-      <div className="flex justify-center">
-        <div className="w-16 h-16 rounded-full bg-gradient-to-br from-cyan-500/25 to-purple-500/25 border border-cyan-400/30 flex items-center justify-center">
-          <CheckCircleIcon className="h-8 w-8 text-cyan-400" />
+    <div className="mx-auto max-w-xl py-5 text-center">
+      <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full border border-[#D9C49A] bg-[#F8F3E8]">
+        <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#9A6426] text-white shadow-lg shadow-[#9A6426]/20">
+          <CheckCircleIcon className="h-8 w-8" />
         </div>
       </div>
 
-      <div>
-        <h2 className="text-xl font-bold text-white">
-          {isTrial ? "Free trial activated" : "Payment received"}
-        </h2>
-        <p className="text-white/50 text-sm mt-1 max-w-md mx-auto">
-          Your salon registration is complete and is now pending admin
-          approval.
-        </p>
-      </div>
+      <p className="mt-6 text-[10px] font-bold uppercase tracking-[0.2em] text-[#9A6426]">
+        Registration submitted
+      </p>
 
-      <div className="bg-amber-500/5 border border-amber-500/20 rounded-xl p-4 text-left max-w-md mx-auto">
-        <div className="flex items-start gap-3">
-          <ClockIcon className="h-4.5 w-4.5 text-amber-400 flex-shrink-0 mt-0.5" />
+      <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-[#302719]">
+        {isTrial ? "Your free plan is selected" : "Payment received"}
+      </h2>
+
+      <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-[#81745F]">
+        Your salon registration has been completed successfully.
+        Our team will review your business information before your
+        salon becomes active.
+      </p>
+
+      {/* Status */}
+      <div className="mt-8 rounded-2xl border border-[#E6DDCA] bg-[#FAF8F3] p-5 text-left">
+        <div className="flex items-start gap-4">
+          <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-[#F0E3C7] text-[#9A6426]">
+            <ClockIcon className="h-5 w-5" />
+          </div>
+
           <div>
-            <p className="text-amber-300 text-xs font-semibold uppercase tracking-wider">
+            <p className="text-sm font-bold text-[#302719]">
               Pending approval
             </p>
-            <p className="text-amber-300/70 text-xs mt-1 leading-relaxed">
-              Our team is reviewing your business details. This usually takes
-              24–48 hours. You&apos;ll receive an email once your account is
-              active.
+
+            <p className="mt-1 text-xs leading-relaxed text-[#81745F]">
+              Our team is reviewing your business details. You will
+              receive an email notification when your salon
+              application has been reviewed.
             </p>
           </div>
         </div>
       </div>
 
-      <div className="bg-emerald-500/5 border border-emerald-500/20 rounded-xl p-4 text-left max-w-md mx-auto">
-        <div className="flex items-start gap-3">
-          <CheckCircleIcon className="h-4.5 w-4.5 text-emerald-400 flex-shrink-0 mt-0.5" />
+      {/* Plan confirmation */}
+      <div className="mt-4 rounded-2xl border border-[#DCD0B8] bg-white p-5 text-left">
+        <div className="flex items-start gap-4">
+          <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-[#F8F3E8] text-[#9A6426]">
+            <CheckCircleIcon className="h-5 w-5" />
+          </div>
+
           <div>
-            <p className="text-emerald-300 text-xs font-semibold uppercase tracking-wider">
-              {isTrial ? "Trial running" : "Payment confirmed"}
+            <p className="text-sm font-bold text-[#302719]">
+              {isTrial ? "Plan selected" : "Payment confirmed"}
             </p>
-            <p className="text-emerald-300/70 text-xs mt-1 leading-relaxed">
+
+            <p className="mt-1 text-xs leading-relaxed text-[#81745F]">
               {isTrial
-                ? `Your ${planName} plan is active for the next 60 days — no payment required.`
-                : `Your ${planName} subscription has been activated. You can manage it anytime from your dashboard.`}
+                ? `${planName} has been selected${
+                    trialDays > 0
+                      ? ` with a ${trialDays}-day trial period`
+                      : ""
+                  }.`
+                : `Your ${planName} subscription payment has been confirmed.`}
             </p>
           </div>
         </div>
       </div>
 
-      <div className="flex flex-col sm:flex-row gap-2 max-w-md mx-auto pt-2">
+      {/* Next steps */}
+      <div className="mt-7 text-left">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-[#74664F]">
+          What happens next?
+        </h3>
+
+        <div className="mt-4 space-y-4">
+          {[
+            {
+              number: "01",
+              title: "Application review",
+              description:
+                "Our team checks your salon information.",
+            },
+            {
+              number: "02",
+              title: "Approval notification",
+              description:
+                "You receive an update when your application is reviewed.",
+            },
+            {
+              number: "03",
+              title: "Start managing your salon",
+              description:
+                "Once approved, you can access your salon management features.",
+            },
+          ].map((item) => (
+            <div key={item.number} className="flex gap-3">
+              <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-[#F0E3C7] text-[10px] font-bold text-[#80521F]">
+                {item.number}
+              </div>
+
+              <div>
+                <p className="text-xs font-bold text-[#302719]">
+                  {item.title}
+                </p>
+
+                <p className="mt-1 text-[11px] text-[#81745F]">
+                  {item.description}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Actions */}
+      <div className="mt-8 flex flex-col gap-3 sm:flex-row">
         <button
+          type="button"
           onClick={() => router.push("/pending")}
-          className="flex-1 relative bg-gradient-to-r from-cyan-500 to-purple-500 rounded-xl py-3 text-sm font-semibold text-white hover:shadow-lg hover:shadow-purple-500/30 transition-all duration-300 group overflow-hidden"
+          className={`${primaryButtonClass} flex-1`}
         >
-          <span className="relative z-10">View application status</span>
-          <div className="absolute inset-0 bg-gradient-to-r from-cyan-400 to-purple-400 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+          View application status
+          <ArrowRightIcon className="h-4 w-4" />
         </button>
+
         <a
           href="mailto:support@krownbraids.com"
-          className="flex-1 inline-flex items-center justify-center bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl py-3 text-sm font-medium text-white/70 hover:text-white transition-all"
+          className={`${secondaryButtonClass} flex-1`}
         >
           Contact support
         </a>
       </div>
     </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Shared spinner                                                      */
+/* ------------------------------------------------------------------ */
+
+function Spinner({ large = false }: { large?: boolean }) {
+  return (
+    <span
+      className={`inline-block animate-spin rounded-full border-2 border-current/20 border-t-current ${
+        large ? "h-8 w-8" : "h-4 w-4"
+      }`}
+      aria-hidden="true"
+    />
   );
 }

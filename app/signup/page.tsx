@@ -1,8 +1,11 @@
-// app/signup/page.tsx
+
 "use client";
-import { useState, useEffect } from "react";
+
+import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
+import Link from "next/link";
+
 import {
   EnvelopeIcon,
   KeyIcon,
@@ -11,85 +14,130 @@ import {
   UserIcon,
   PhoneIcon,
   ArrowRightIcon,
-  CheckCircleIcon
+  CheckCircleIcon,
+  ShieldCheckIcon,
+  SparklesIcon,
+  BuildingStorefrontIcon,
+  LockClosedIcon,
+  ExclamationCircleIcon,
 } from "@heroicons/react/24/outline";
+
+interface RegistrationForm {
+  firstName: string;
+  lastName: string;
+  email: string;
+  phoneNumber: string;
+  password: string;
+  confirmPassword: string;
+}
+
+const initialForm: RegistrationForm = {
+  firstName: "",
+  lastName: "",
+  email: "",
+  phoneNumber: "",
+  password: "",
+  confirmPassword: "",
+};
 
 export default function SignupPage() {
   const router = useRouter();
-  const [formData, setFormData] = useState({
-    firstName: "",
-    lastName: "",
-    email: "",
-    phoneNumber: "",
-    password: "",
-    confirmPassword: "",
-  });
+
+  const [form, setForm] = useState<RegistrationForm>(initialForm);
+
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
   const [agreeTerms, setAgreeTerms] = useState(false);
   const [marketingOptIn, setMarketingOptIn] = useState(false);
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState(false);
+  const [success, setSuccess] = useState("");
 
-  // ← redirect away if already authenticated
   useEffect(() => {
-    const token = localStorage.getItem('adminToken');
-    if (token) {
-      router.replace('/dashboard');
+    if (typeof window !== "undefined" && localStorage.getItem("adminToken")) {
+      router.replace("/dashboard");
     }
   }, [router]);
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value,
-    });
+  const updateField = (field: keyof RegistrationForm, value: string) => {
+    setForm((previous) => ({
+      ...previous,
+      [field]: value,
+    }));
+
+    if (error) setError("");
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
-    setLoading(true);
-
-    // Validation
-    if (formData.password !== formData.confirmPassword) {
-      setError("Passwords do not match");
-      setLoading(false);
-      return;
+  const validateForm = () => {
+    if (
+      !form.firstName.trim() ||
+      !form.lastName.trim() ||
+      !form.email.trim() ||
+      !form.phoneNumber.trim() ||
+      !form.password ||
+      !form.confirmPassword
+    ) {
+      return "Please complete all required fields.";
     }
 
-    if (formData.password.length < 8) {
-      setError("Password must be at least 8 characters");
-      setLoading(false);
-      return;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      return "Please enter a valid email address.";
     }
 
-    // ← simplified UK mobile validation
-    const ukPhone = /^(?:\+44\s?7\d{3}|07\d{3})\s?\d{3}\s?\d{3}$/;
-    const cleaned = formData.phoneNumber.replace(/\s/g, "");
-    if (!ukPhone.test(cleaned)) {
-      setError("Please enter a valid UK mobile number (e.g. 07123 456789)");
-      setLoading(false);
-      return;
+    if (form.password.length < 8) {
+      return "Your password must contain at least 8 characters.";
+    }
+
+    if (form.password !== form.confirmPassword) {
+      return "Your passwords do not match.";
+    }
+
+    const normalizedPhone = form.phoneNumber.replace(/\s/g, "");
+
+    if (
+      !/^(?:\+44\s?7\d{3}|07\d{3})\s?\d{3}\s?\d{3}$/.test(
+        normalizedPhone
+      )
+    ) {
+      return "Please enter a valid UK mobile number.";
     }
 
     if (!agreeTerms) {
-      setError("Please agree to the Terms of Service to continue");
-      setLoading(false);
+      return "Please accept the Terms and Conditions to continue.";
+    }
+
+    return "";
+  };
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    setError("");
+    setSuccess("");
+
+    const validationError = validateForm();
+
+    if (validationError) {
+      setError(validationError);
       return;
     }
 
+    setLoading(true);
+
     try {
-      const response = await fetch('/api/auth/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const response = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
         body: JSON.stringify({
-          firstName: formData.firstName,
-          lastName: formData.lastName,
-          email: formData.email,
-          phoneNumber: formData.phoneNumber,
-          password: formData.password,
+          firstName: form.firstName.trim(),
+          lastName: form.lastName.trim(),
+          email: form.email.trim(),
+          phoneNumber: form.phoneNumber.trim(),
+          password: form.password,
           marketingOptIn,
           country: "GB",
         }),
@@ -97,220 +145,355 @@ export default function SignupPage() {
 
       const data = await response.json();
 
-      if (response.ok) {
-        setSuccess(true);
-        // Store token if returned from backend
-        if (data.token) {
-          localStorage.setItem('adminToken', data.token);
-        }
-        if (data.user) {
-          localStorage.setItem('adminData', JSON.stringify(data.user));
-        }
-        // Store email for verification page
-        localStorage.setItem('verifyEmail', formData.email);
-
-        setTimeout(() => {
-          router.push('/verify');
-        }, 2000);
-      } else {
-        setError(data.message || 'Signup failed. Please try again.');
+      if (!response.ok) {
+        throw new Error(
+          data.message || data.error || "Registration failed. Please try again."
+        );
       }
+
+      setSuccess(
+        "Your account has been created successfully. Redirecting to email verification..."
+      );
+
+      if (data.token) {
+        localStorage.setItem("adminToken", data.token);
+      }
+
+      if (data.user) {
+        localStorage.setItem("adminData", JSON.stringify(data.user));
+      }
+
+      localStorage.setItem("verifyEmail", form.email.trim());
+
+      setTimeout(() => {
+        router.push("/verify");
+      }, 2000);
     } catch (err) {
-      console.error("Signup error:", err);
-      setError('Something went wrong. Please try again.');
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Something went wrong. Please try again."
+      );
     } finally {
       setLoading(false);
     }
   };
 
+  const inputClass =
+    "w-full rounded-xl border border-[#E6DDCA] bg-[#FFFEFB] py-3.5 pl-11 pr-4 text-sm text-[#302719] placeholder:text-[#A69B87] outline-none transition-all duration-200 hover:border-[#C7A66C] focus:border-[#9A6426] focus:ring-4 focus:ring-[#9A6426]/10";
+
+  const labelClass =
+    "mb-2 block text-sm font-semibold text-[#493C2B]";
+
+  const iconClass =
+    "pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-[#9A6426]";
+
   return (
-    <div className="relative min-h-screen w-full flex items-center justify-center overflow-hidden bg-gradient-to-br from-slate-900 via-purple-950 to-slate-900">
-      {/* Background Image with Overlay Effects */}
-      <div className="absolute inset-0 w-full h-full">
-        <div className="relative w-full h-full">
-          <Image
-            src="/assets/styke-12.webp"
-            alt="Background"
-            fill
-            priority
-            className="object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-br from-black/70 via-black/50 to-black/70"></div>
-          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/60"></div>
-          {/* <div className="absolute inset-0 bg-[url('/assets/noise.png')] opacity-10 mix-blend-overlay"></div> */}
-        </div>
-      </div>
+    <main className="relative min-h-screen overflow-hidden bg-[#E9D9A9] px-4 py-8 sm:px-6 lg:px-8">
 
-      {/* Floating Glow Effects */}
-      <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-purple-500/20 rounded-full blur-3xl animate-pulse"></div>
-      <div className="absolute bottom-1/4 right-1/4 w-80 h-80 bg-pink-500/20 rounded-full blur-3xl animate-pulse delay-1000"></div>
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-cyan-500/5 rounded-full blur-3xl"></div>
+      {/* Background decoration */}
+      <div className="pointer-events-none absolute -left-32 -top-32 h-96 w-96 rounded-full bg-white/25 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-40 -right-20 h-[30rem] w-[30rem] rounded-full bg-[#B88A4B]/20 blur-3xl" />
 
-      {/* Main Signup Card */}
-      <main className="relative z-10 w-full max-w-lg mx-4">
-        <div className="relative backdrop-blur-2xl bg-white/5 rounded-3xl border border-white/10 shadow-2xl shadow-black/30 overflow-hidden max-h-[90vh]">
-          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-cyan-400 to-transparent"></div>
+      <div className="relative mx-auto flex min-h-[calc(100vh-4rem)] max-w-7xl items-center justify-center">
 
-          <div className="pointer-events-none absolute -bottom-20 -left-20 w-40 h-40 bg-purple-500/10 rounded-full blur-2xl"></div>
-          <div className="pointer-events-none absolute -bottom-20 -right-20 w-40 h-40 bg-cyan-500/10 rounded-full blur-2xl"></div>
+        {/* Registration layout */}
+        <div className="grid w-full max-w-5xl overflow-hidden rounded-[2rem] border border-white/60 bg-[#FFFEFB] shadow-[0_25px_80px_rgba(72,52,22,0.16)] lg:grid-cols-[0.9fr_1.1fr]">
 
-          <div className="relative p-6 md:p-8 overflow-y-auto max-h-[90vh] custom-scrollbar">
-            {/* Logo/Brand */}
-            <div className="flex items-center justify-center gap-3 mb-6">
-              <span className="font-display text-2xl font-extrabold text-white tracking-tight">
-                KROWN<span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-400">BRAIDS</span>
+          {/* Left brand panel */}
+          <aside className="relative hidden flex-col justify-between overflow-hidden bg-[#302719] p-10 text-white lg:flex xl:p-12">
+
+            <div className="absolute -right-24 -top-24 h-72 w-72 rounded-full border border-[#D6B77D]/20" />
+            <div className="absolute -right-12 -top-12 h-48 w-48 rounded-full border border-[#D6B77D]/20" />
+            <div className="absolute -bottom-32 -left-24 h-80 w-80 rounded-full bg-[#9A6426]/20 blur-2xl" />
+
+            <div className="relative z-10">
+              <Link href="/" className="inline-flex items-center">
+                <Image
+                  src="/assets/img/Krownbraids Crowned Beauty Logo.png"
+                  alt="KrownBraids"
+                  width={190}
+                  height={75}
+                  className="h-auto w-44 object-contain brightness-0 invert"
+                  priority
+                />
+              </Link>
+
+              <div className="mt-20">
+                <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#D6B77D]/30 bg-[#D6B77D]/10 px-4 py-2 text-xs font-semibold tracking-wide text-[#E9D9A9]">
+                  <SparklesIcon className="h-4 w-4" />
+                  THE SALON BUSINESS PLATFORM
+                </div>
+
+                <h1 className="max-w-md text-4xl font-semibold leading-[1.2] tracking-tight xl:text-5xl">
+                  Your salon.
+                  <br />
+                  Your brand.
+                  <br />
+                  <span className="text-[#D6B77D]">
+                    Your next chapter.
+                  </span>
+                </h1>
+
+                <p className="mt-6 max-w-sm text-base leading-7 text-white/65">
+                  Create your KrownBraids account and take a more organised
+                  approach to managing your salon business.
+                </p>
+              </div>
+            </div>
+
+            <div className="relative z-10 space-y-5">
+              <div className="flex items-start gap-4">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#D6B77D]/15 text-[#E9D9A9]">
+                  <BuildingStorefrontIcon className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="font-semibold text-white">
+                    Manage your salon
+                  </h3>
+                  <p className="mt-1 text-sm leading-6 text-white/55">
+                    Bring your salon operations into one organised space.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-4">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#D6B77D]/15 text-[#E9D9A9]">
+                  <ShieldCheckIcon className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="font-semibold text-white">
+                    A secure business account
+                  </h3>
+                  <p className="mt-1 text-sm leading-6 text-white/55">
+                    Your account is protected with secure authentication.
+                  </p>
+                </div>
+              </div>
+
+              <div className="border-t border-white/10 pt-6 text-xs text-white/40">
+                © {new Date().getFullYear()} KrownBraids. All rights reserved.
+              </div>
+            </div>
+          </aside>
+
+          {/* Right registration panel */}
+          <section className="px-6 py-8 sm:px-10 sm:py-10 lg:px-12 lg:py-12">
+
+            {/* Mobile brand */}
+            <div className="mb-8 flex items-center justify-between lg:hidden">
+              <Link href="/">
+                <Image
+                  src="/assets/img/Krownbraids Crowned Beauty Logo.png"
+                  alt="KrownBraids"
+                  width={150}
+                  height={65}
+                  className="h-auto w-36 object-contain"
+                  priority
+                />
+              </Link>
+
+              <span className="rounded-full bg-[#F3EBD9] px-3 py-1.5 text-[10px] font-bold tracking-wider text-[#80551F]">
+                SALON PLATFORM
               </span>
             </div>
 
-            {/* Success Message */}
-            {success ? (
-              <div className="text-center py-8">
-                <div className="w-20 h-20 mx-auto mb-4 rounded-full bg-green-500/20 flex items-center justify-center">
-                  <CheckCircleIcon className="w-12 h-12 text-green-400" />
-                </div>
-                <h2 className="text-2xl font-bold text-white mb-2">Account Created!</h2>
-                <p className="text-white/60 text-sm">
-                  We&apos;ve sent a verification link to your email.
-                  <br />
-                  Redirecting you now...
-                </p>
+            {/* Heading */}
+            <div className="mb-8">
+              <div className="mb-4 inline-flex items-center gap-2 rounded-full bg-[#F4EBD8] px-3 py-1.5 text-xs font-semibold text-[#80551F]">
+                <SparklesIcon className="h-4 w-4" />
+                CREATE YOUR ACCOUNT
               </div>
-            ) : (
-              <>
-                {/* Welcome Text */}
-                <div className="text-center mb-6">
-                  <h1 className="text-2xl font-bold text-white mb-2">Create Account</h1>
-                  <p className="text-white/40 text-sm">Create your salon owner account</p>
-                </div>
 
-                {/* Error Message */}
-                {error && (
-                  <div
-                    role="alert"
-                    className="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/20"
-                  >
-                    <p className="text-red-400 text-sm text-center">{error}</p>
+              <h2 className="text-3xl font-bold tracking-tight text-[#302719] sm:text-4xl">
+                Get started
+              </h2>
+
+              <p className="mt-2 text-sm leading-6 text-[#81745F]">
+                Set up your account and start building your salon business
+                presence with KrownBraids.
+              </p>
+            </div>
+
+            {/* Form */}
+            <form onSubmit={handleSubmit} className="space-y-6">
+
+              {/* Personal information */}
+              <div>
+                <div className="mb-4 flex items-center gap-3">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#F3EBD9] text-sm font-bold text-[#9A6426]">
+                    01
                   </div>
-                )}
-
-                {/* Signup Form */}
-                <form onSubmit={handleSubmit} className="space-y-4">
-                  {/* First Name */}
-                  <div className="group">
-                    <label className="block text-white/40 text-xs font-medium mb-1.5 tracking-wide">
-                      FIRST NAME
-                    </label>
-                    <div className="relative">
-                      <div className="absolute left-4 top-1/2 -translate-y-1/2 text-white/30 group-focus-within:text-cyan-400 transition-colors">
-                        <UserIcon className="h-5 w-5" />
-                      </div>
-                      <input
-                        type="text"
-                        name="firstName"
-                        value={formData.firstName}
-                        onChange={handleChange}
-                        placeholder="e.g. Amara"
-                        required
-                        autoComplete="given-name"
-                        className="w-full bg-white/5 border border-white/10 rounded-xl py-3.5 pl-12 pr-4 text-white placeholder:text-white/20 focus:outline-none focus:border-cyan-400/50 focus:ring-2 focus:ring-cyan-400/20 transition-all"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Last Name */}
-                  <div className="group">
-                    <label className="block text-white/40 text-xs font-medium mb-1.5 tracking-wide">
-                      LAST NAME
-                    </label>
-                    <div className="relative">
-                      <div className="absolute left-4 top-1/2 -translate-y-1/2 text-white/30 group-focus-within:text-cyan-400 transition-colors">
-                        <UserIcon className="h-5 w-5" />
-                      </div>
-                      <input
-                        type="text"
-                        name="lastName"
-                        value={formData.lastName}
-                        onChange={handleChange}
-                        placeholder="e.g. Okafor"
-                        required
-                        autoComplete="family-name"
-                        className="w-full bg-white/5 border border-white/10 rounded-xl py-3.5 pl-12 pr-4 text-white placeholder:text-white/20 focus:outline-none focus:border-cyan-400/50 focus:ring-2 focus:ring-cyan-400/20 transition-all"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Email */}
-                  <div className="group">
-                    <label className="block text-white/40 text-xs font-medium mb-1.5 tracking-wide">
-                      EMAIL ADDRESS
-                    </label>
-                    <div className="relative">
-                      <div className="absolute left-4 top-1/2 -translate-y-1/2 text-white/30 group-focus-within:text-cyan-400 transition-colors">
-                        <EnvelopeIcon className="h-5 w-5" />
-                      </div>
-                      <input
-                        type="email"
-                        name="email"
-                        value={formData.email}
-                        onChange={handleChange}
-                        placeholder="you@example.co.uk"
-                        required
-                        autoComplete="email"
-                        className="w-full bg-white/5 border border-white/10 rounded-xl py-3.5 pl-12 pr-4 text-white placeholder:text-white/20 focus:outline-none focus:border-cyan-400/50 focus:ring-2 focus:ring-cyan-400/20 transition-all"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Phone Number */}
-                  <div className="group">
-                    <label className="block text-white/40 text-xs font-medium mb-1.5 tracking-wide">
-                      MOBILE NUMBER
-                    </label>
-                    <div className="relative">
-                      <div className="absolute left-4 top-1/2 -translate-y-1/2 text-white/30 group-focus-within:text-cyan-400 transition-colors">
-                        <PhoneIcon className="h-5 w-5" />
-                      </div>
-                      <input
-                        type="tel"
-                        name="phoneNumber"
-                        value={formData.phoneNumber}
-                        onChange={handleChange}
-                        placeholder="07123 456789"
-                        required
-                        autoComplete="tel"
-                        className="w-full bg-white/5 border border-white/10 rounded-xl py-3.5 pl-12 pr-4 text-white placeholder:text-white/20 focus:outline-none focus:border-cyan-400/50 focus:ring-2 focus:ring-cyan-400/20 transition-all"
-                      />
-                    </div>
-                    <p className="text-white/30 text-[10px] mt-1.5 pl-1">
-                      UK mobile number — we&apos;ll use this to send booking reminders
+                  <div>
+                    <h3 className="text-sm font-bold text-[#302719]">
+                      Personal information
+                    </h3>
+                    <p className="text-xs text-[#9A8D77]">
+                      Tell us who will manage this account.
                     </p>
                   </div>
+                </div>
 
-                  {/* Password */}
-                  <div className="group">
-                    <label className="block text-white/40 text-xs font-medium mb-1.5 tracking-wide">
-                      PASSWORD
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+
+                  {/* First name */}
+                  <div>
+                    <label htmlFor="firstName" className={labelClass}>
+                      First name <span className="text-[#B76B3F]">*</span>
                     </label>
                     <div className="relative">
-                      <div className="absolute left-4 top-1/2 -translate-y-1/2 text-white/30 group-focus-within:text-cyan-400 transition-colors">
-                        <KeyIcon className="h-5 w-5" />
-                      </div>
+                      <UserIcon className={iconClass} />
                       <input
-                        type={showPassword ? "text" : "password"}
-                        name="password"
-                        value={formData.password}
-                        onChange={handleChange}
-                        placeholder="Create a password (min 8 characters)"
+                        id="firstName"
+                        type="text"
+                        autoComplete="given-name"
+                        placeholder="Enter first name"
+                        value={form.firstName}
+                        onChange={(e) =>
+                          updateField("firstName", e.target.value)
+                        }
+                        className={inputClass}
                         required
-                        minLength={8}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Last name */}
+                  <div>
+                    <label htmlFor="lastName" className={labelClass}>
+                      Last name <span className="text-[#B76B3F]">*</span>
+                    </label>
+                    <div className="relative">
+                      <UserIcon className={iconClass} />
+                      <input
+                        id="lastName"
+                        type="text"
+                        autoComplete="family-name"
+                        placeholder="Enter last name"
+                        value={form.lastName}
+                        onChange={(e) =>
+                          updateField("lastName", e.target.value)
+                        }
+                        className={inputClass}
+                        required
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Contact information */}
+              <div>
+                <div className="mb-4 flex items-center gap-3">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#F3EBD9] text-sm font-bold text-[#9A6426]">
+                    02
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-[#302719]">
+                      Contact information
+                    </h3>
+                    <p className="text-xs text-[#9A8D77]">
+                      We will use these details for account communication.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-4">
+
+                  {/* Email */}
+                  <div>
+                    <label htmlFor="email" className={labelClass}>
+                      Email address <span className="text-[#B76B3F]">*</span>
+                    </label>
+                    <div className="relative">
+                      <EnvelopeIcon className={iconClass} />
+                      <input
+                        id="email"
+                        type="email"
+                        autoComplete="email"
+                        placeholder="you@example.com"
+                        value={form.email}
+                        onChange={(e) =>
+                          updateField("email", e.target.value)
+                        }
+                        className={inputClass}
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  {/* Phone */}
+                  <div>
+                    <label htmlFor="phoneNumber" className={labelClass}>
+                      UK mobile number{" "}
+                      <span className="text-[#B76B3F]">*</span>
+                    </label>
+                    <div className="relative">
+                      <PhoneIcon className={iconClass} />
+                      <input
+                        id="phoneNumber"
+                        type="tel"
+                        autoComplete="tel"
+                        placeholder="07123 456789"
+                        value={form.phoneNumber}
+                        onChange={(e) =>
+                          updateField("phoneNumber", e.target.value)
+                        }
+                        className={inputClass}
+                        required
+                      />
+                    </div>
+                    <p className="mt-2 text-xs text-[#9A8D77]">
+                      Use a valid UK mobile number.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Security */}
+              <div>
+                <div className="mb-4 flex items-center gap-3">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#F3EBD9] text-sm font-bold text-[#9A6426]">
+                    03
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-[#302719]">
+                      Account security
+                    </h3>
+                    <p className="text-xs text-[#9A8D77]">
+                      Create a strong password for your account.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-4">
+
+                  {/* Password */}
+                  <div>
+                    <label htmlFor="password" className={labelClass}>
+                      Password <span className="text-[#B76B3F]">*</span>
+                    </label>
+                    <div className="relative">
+                      <KeyIcon className={iconClass} />
+                      <input
+                        id="password"
+                        type={showPassword ? "text" : "password"}
                         autoComplete="new-password"
-                        className="w-full bg-white/5 border border-white/10 rounded-xl py-3.5 pl-12 pr-12 text-white placeholder:text-white/20 focus:outline-none focus:border-cyan-400/50 focus:ring-2 focus:ring-cyan-400/20 transition-all"
+                        placeholder="Create a password"
+                        value={form.password}
+                        onChange={(e) =>
+                          updateField("password", e.target.value)
+                        }
+                        className={`${inputClass} pr-12`}
+                        required
                       />
                       <button
                         type="button"
                         onClick={() => setShowPassword(!showPassword)}
-                        aria-label={showPassword ? "Hide password" : "Show password"}
-                        className="absolute right-4 top-1/2 -translate-y-1/2 text-white/30 hover:text-white/60 transition-colors"
+                        className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#9A8D77] transition hover:text-[#80551F]"
+                        aria-label={
+                          showPassword ? "Hide password" : "Show password"
+                        }
                       >
                         {showPassword ? (
                           <EyeSlashIcon className="h-5 w-5" />
@@ -319,32 +502,43 @@ export default function SignupPage() {
                         )}
                       </button>
                     </div>
+
+                    <p className="mt-2 text-xs text-[#9A8D77]">
+                      Use at least 8 characters.
+                    </p>
                   </div>
 
-                  {/* Confirm Password */}
-                  <div className="group">
-                    <label className="block text-white/40 text-xs font-medium mb-1.5 tracking-wide">
-                      CONFIRM PASSWORD
+                  {/* Confirm password */}
+                  <div>
+                    <label htmlFor="confirmPassword" className={labelClass}>
+                      Confirm password{" "}
+                      <span className="text-[#B76B3F]">*</span>
                     </label>
                     <div className="relative">
-                      <div className="absolute left-4 top-1/2 -translate-y-1/2 text-white/30 group-focus-within:text-cyan-400 transition-colors">
-                        <KeyIcon className="h-5 w-5" />
-                      </div>
+                      <LockClosedIcon className={iconClass} />
                       <input
+                        id="confirmPassword"
                         type={showConfirmPassword ? "text" : "password"}
-                        name="confirmPassword"
-                        value={formData.confirmPassword}
-                        onChange={handleChange}
-                        placeholder="Confirm your password"
-                        required
                         autoComplete="new-password"
-                        className="w-full bg-white/5 border border-white/10 rounded-xl py-3.5 pl-12 pr-12 text-white placeholder:text-white/20 focus:outline-none focus:border-cyan-400/50 focus:ring-2 focus:ring-cyan-400/20 transition-all"
+                        placeholder="Re-enter your password"
+                        value={form.confirmPassword}
+                        onChange={(e) =>
+                          updateField("confirmPassword", e.target.value)
+                        }
+                        className={`${inputClass} pr-12`}
+                        required
                       />
                       <button
                         type="button"
-                        onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                        aria-label={showConfirmPassword ? "Hide password" : "Show password"}
-                        className="absolute right-4 top-1/2 -translate-y-1/2 text-white/30 hover:text-white/60 transition-colors"
+                        onClick={() =>
+                          setShowConfirmPassword(!showConfirmPassword)
+                        }
+                        className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#9A8D77] transition hover:text-[#80551F]"
+                        aria-label={
+                          showConfirmPassword
+                            ? "Hide password"
+                            : "Show password"
+                        }
                       >
                         {showConfirmPassword ? (
                           <EyeSlashIcon className="h-5 w-5" />
@@ -355,142 +549,144 @@ export default function SignupPage() {
                     </div>
                   </div>
 
-                  {/* Terms & Conditions + Marketing opt-in */}
-                  <div className="pt-2 space-y-3">
-                    {/* Terms */}
-                    <label className="flex items-start gap-3 cursor-pointer group">
-                      <div className="relative mt-0.5 flex-shrink-0">
-                        <input
-                          type="checkbox"
-                          checked={agreeTerms}
-                          onChange={(e) => setAgreeTerms(e.target.checked)}
-                          className="sr-only"
-                        />
-                        <div className={`w-5 h-5 rounded border transition-all ${
-                          agreeTerms
-                            ? 'bg-gradient-to-r from-cyan-400 to-purple-500 border-transparent'
-                            : 'border-white/20 group-hover:border-white/40'
-                        }`}>
-                          {agreeTerms && (
-                            <svg className="w-4 h-4 text-white m-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
-                            </svg>
-                          )}
-                        </div>
-                      </div>
-                      <span className="text-white/50 text-sm group-hover:text-white/70 transition-colors">
-                        I agree to the{" "}
-                        <button
-                          type="button"
-                          onClick={() => router.push('/terms')}
-                          className="text-cyan-400 hover:text-cyan-300 transition-colors"
-                        >
-                          Terms of Service
-                        </button>
-                        {" "}and{" "}
-                        <button
-                          type="button"
-                          onClick={() => router.push('/privacy')}
-                          className="text-cyan-400 hover:text-cyan-300 transition-colors"
-                        >
-                          Privacy Policy
-                        </button>
-                      </span>
-                    </label>
-
-                    {/* Marketing opt-in (UK GDPR / PECR compliant) */}
-                    <label className="flex items-start gap-3 cursor-pointer group">
-                      <div className="relative mt-0.5 flex-shrink-0">
-                        <input
-                          type="checkbox"
-                          checked={marketingOptIn}
-                          onChange={(e) => setMarketingOptIn(e.target.checked)}
-                          className="sr-only"
-                        />
-                        <div className={`w-5 h-5 rounded border transition-all ${
-                          marketingOptIn
-                            ? 'bg-gradient-to-r from-cyan-400 to-purple-500 border-transparent'
-                            : 'border-white/20 group-hover:border-white/40'
-                        }`}>
-                          {marketingOptIn && (
-                            <svg className="w-4 h-4 text-white m-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
-                            </svg>
-                          )}
-                        </div>
-                      </div>
-                      <span className="text-white/40 text-xs group-hover:text-white/60 transition-colors leading-relaxed">
-                        Send me occasional tips, updates, and offers from KrownBraids.
-                        You can unsubscribe at any time.
-                      </span>
-                    </label>
-                  </div>
-
-                  {/* Signup Button */}
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="relative w-full bg-gradient-to-r from-cyan-500 to-purple-500 rounded-xl py-3.5 text-white font-semibold hover:shadow-lg hover:shadow-purple-500/30 transition-all duration-300 group overflow-hidden disabled:opacity-60"
-                  >
-                    <span className="relative z-10 flex items-center justify-center gap-2">
-                      {loading ? (
-                        <>
-                          <svg className="animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                          </svg>
-                          <span>Creating Account...</span>
-                        </>
-                      ) : (
-                        <>
-                          <span>Create Account</span>
-                          <ArrowRightIcon className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
-                        </>
-                      )}
-                    </span>
-                    <div className="absolute inset-0 bg-gradient-to-r from-cyan-400 to-purple-400 opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
-                  </button>
-                </form>
-
-                {/* Login Link */}
-                <div className="mt-6 text-center">
-                  <p className="text-white/40 text-sm">
-                    Already have an account?{" "}
-                    <button
-                      onClick={() => router.push('/login')}
-                      className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-400 font-semibold hover:from-cyan-300 hover:to-purple-300 transition-all"
+                  {/* Password match indicator */}
+                  {form.confirmPassword.length > 0 && (
+                    <div
+                      className={`flex items-center gap-2 text-xs font-medium ${
+                        form.password === form.confirmPassword
+                          ? "text-green-700"
+                          : "text-[#B76B3F]"
+                      }`}
                     >
-                      Sign In
-                    </button>
-                  </p>
+                      {form.password === form.confirmPassword ? (
+                        <CheckCircleIcon className="h-4 w-4" />
+                      ) : (
+                        <ExclamationCircleIcon className="h-4 w-4" />
+                      )}
+
+                      {form.password === form.confirmPassword
+                        ? "Passwords match"
+                        : "Passwords do not match"}
+                    </div>
+                  )}
                 </div>
-              </>
-            )}
-          </div>
+              </div>
+
+              {/* Terms and preferences */}
+              <div className="space-y-4 border-t border-[#EDE5D5] pt-5">
+
+                <label className="flex cursor-pointer items-start gap-3">
+                  <input
+                    type="checkbox"
+                    checked={agreeTerms}
+                    onChange={(e) => {
+                      setAgreeTerms(e.target.checked);
+                      if (error) setError("");
+                    }}
+                    className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-[#9A6426]"
+                  />
+                  <span className="text-xs leading-5 text-[#766A57]">
+                    I agree to the{" "}
+                    <Link
+                      href="/terms"
+                      className="font-semibold text-[#80551F] underline underline-offset-2 hover:text-[#9A6426]"
+                    >
+                      Terms and Conditions
+                    </Link>{" "}
+                    and{" "}
+                    <Link
+                      href="/privacy"
+                      className="font-semibold text-[#80551F] underline underline-offset-2 hover:text-[#9A6426]"
+                    >
+                      Privacy Policy
+                    </Link>
+                    . <span className="text-[#B76B3F]">*</span>
+                  </span>
+                </label>
+
+                <label className="flex cursor-pointer items-start gap-3">
+                  <input
+                    type="checkbox"
+                    checked={marketingOptIn}
+                    onChange={(e) => setMarketingOptIn(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-[#9A6426]"
+                  />
+                  <span className="text-xs leading-5 text-[#766A57]">
+                    I would like to receive product updates, business tips
+                    and occasional offers from KrownBraids. I can unsubscribe
+                    at any time.
+                  </span>
+                </label>
+              </div>
+
+              {/* Error */}
+              {error && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+                >
+                  <ExclamationCircleIcon className="mt-0.5 h-5 w-5 shrink-0" />
+                  <p>{error}</p>
+                </div>
+              )}
+
+              {/* Success */}
+              {success && (
+                <div
+                  role="status"
+                  className="flex items-start gap-3 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800"
+                >
+                  <CheckCircleIcon className="mt-0.5 h-5 w-5 shrink-0" />
+                  <p>{success}</p>
+                </div>
+              )}
+
+              {/* Submit */}
+              <button
+                type="submit"
+                disabled={loading || !!success}
+                className="group flex w-full items-center justify-center gap-3 rounded-xl bg-[#9A6426] px-6 py-4 text-sm font-bold text-white shadow-lg shadow-[#9A6426]/20 transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#80521F] hover:shadow-xl hover:shadow-[#9A6426]/25 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
+              >
+                {loading ? (
+                  <>
+                    <span className="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                    Creating your account...
+                  </>
+                ) : (
+                  <>
+                    Create My Account
+                    <ArrowRightIcon className="h-5 w-5 transition-transform group-hover:translate-x-1" />
+                  </>
+                )}
+              </button>
+
+              <div className="flex items-center justify-center gap-2 text-xs text-[#9A8D77]">
+                <ShieldCheckIcon className="h-4 w-4 text-[#9A6426]" />
+                Your information is handled securely.
+              </div>
+            </form>
+
+            {/* Login */}
+            <div className="mt-8 border-t border-[#EDE5D5] pt-6 text-center">
+              <p className="text-sm text-[#81745F]">
+                Already have a KrownBraids account?{" "}
+                <Link
+                  href="/login"
+                  className="font-bold text-[#80551F] transition hover:text-[#9A6426]"
+                >
+                  Sign in
+                </Link>
+              </p>
+            </div>
+
+            {/* Mobile footer */}
+            <div className="mt-8 text-center text-xs text-[#A69B87] lg:hidden">
+              © {new Date().getFullYear()} KrownBraids. All rights reserved.
+            </div>
+
+          </section>
         </div>
-
-        {/* Footer Text */}
-        <p className="text-center text-white/20 text-xs mt-6 tracking-widest uppercase">
-          Secure Registration • UK GDPR Compliant
-        </p>
-      </main>
-
-      {/* Custom Scrollbar Styles */}
-      <style jsx>{`
-        .custom-scrollbar::-webkit-scrollbar {
-          width: 4px;
-        }
-        .custom-scrollbar::-webkit-scrollbar-track {
-          background: transparent;
-        }
-        .custom-scrollbar::-webkit-scrollbar-thumb {
-          background: rgba(255, 255, 255, 0.2);
-          border-radius: 10px;
-        }
-        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-          background: rgba(255, 255, 255, 0.3);
-        }
-      `}</style>
-    </div>
+      </div>
+    </main>
   );
 }

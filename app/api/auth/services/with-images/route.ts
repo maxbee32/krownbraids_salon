@@ -2,7 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 const BACKEND_URL =
-  "https://6fbc-82-36-98-104.ngrok-free.app/servicesservice/api/v1/auth/services";
+  "https://a2ae-82-36-98-104.ngrok-free.app/servicesservice/api/v1/auth/services";
 
 export async function POST(request: NextRequest) {
   try {

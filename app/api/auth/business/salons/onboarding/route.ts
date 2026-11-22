@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 /*  CONFIGURATION                                        */
 /* ===================================================== */
 
-const BACKEND_BASE = "https://6fbc-82-36-98-104.ngrok-free.app";
+const BACKEND_BASE = "https://a2ae-82-36-98-104.ngrok-free.app";
 const BACKEND_URL = `${BACKEND_BASE}/bservice/api/v1/auth/business/salons`;
 
 /* ===================================================== */

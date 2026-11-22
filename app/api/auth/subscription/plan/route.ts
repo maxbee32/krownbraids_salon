@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 const BACKEND_URL =
-  "https://6fbc-82-36-98-104.ngrok-free.app/aservice/api/v1/auth/subscription-plans/active";
+  "https://a2ae-82-36-98-104.ngrok-free.app/aservice/api/v1/auth/subscription-plans/active";
 
 export async function GET() {
   try {

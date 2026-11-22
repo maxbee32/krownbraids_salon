@@ -1,44 +1,94 @@
-// app/payment/callback/page.tsx
+
 "use client";
+
 import { useEffect, useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
+
 import {
   CheckCircleIcon,
   XCircleIcon,
   ArrowRightIcon,
+  ShieldCheckIcon,
+  ClockIcon,
+  CreditCardIcon,
 } from "@heroicons/react/24/outline";
 
 /* ------------------------------------------------------------------ */
-/*  Content                                                            */
+/* Types                                                               */
+/* ------------------------------------------------------------------ */
+
+type PaymentStatus = "processing" | "success" | "error";
+
+/* ------------------------------------------------------------------ */
+/* Payment callback content                                            */
 /* ------------------------------------------------------------------ */
 
 function PaymentCallbackContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [status, setStatus] = useState<"processing" | "success" | "error">(
-    "processing"
+
+  const [status, setStatus] = useState<PaymentStatus>("processing");
+  const [message, setMessage] = useState("Verifying your payment...");
+  const [redirectMessage, setRedirectMessage] = useState(
+    "Please wait while we confirm your transaction."
   );
-  const [message, setMessage] = useState("Verifying your payment…");
+
+  const queryString = searchParams.toString();
 
   useEffect(() => {
+    let active = true;
+    let redirectTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const scheduleRedirect = (path: string, delay: number) => {
+      if (!active) return;
+
+      if (redirectTimer) {
+        clearTimeout(redirectTimer);
+      }
+
+      redirectTimer = setTimeout(() => {
+        if (active) {
+          router.push(path);
+        }
+      }, delay);
+    };
+
+    const showError = (
+      errorMessage: string,
+      redirectPath = "/dashboard/setup",
+      redirectText = "Returning to your salon setup..."
+    ) => {
+      if (!active) return;
+
+      setStatus("error");
+      setMessage(errorMessage);
+      setRedirectMessage(redirectText);
+
+      scheduleRedirect(redirectPath, 5000);
+    };
+
     const verifyPayment = async () => {
       try {
         const token = localStorage.getItem("adminToken");
 
-        // ← guard: no token means no point hitting the API
         if (!token) {
-          setStatus("error");
-          setMessage("Your session expired. Please sign in again.");
-          setTimeout(() => router.push("/login"), 3000);
+          showError(
+            "Your session has expired. Please sign in again.",
+            "/login",
+            "Redirecting you to sign in..."
+          );
           return;
         }
 
-        let checkoutId = searchParams.get("checkoutId");
-        const statusParam = searchParams.get("status");
-        const salonIdParam = searchParams.get("salonId");
-        const planIdParam = searchParams.get("planId");
-        const sessionId = searchParams.get("sessionId");
+        const params = new URLSearchParams(queryString);
+
+        let checkoutId = params.get("checkoutId");
+
+        const statusParam = params.get("status");
+        const salonIdParam = params.get("salonId");
+        const planIdParam = params.get("planId");
+        const sessionId = params.get("sessionId");
 
         if (!checkoutId) {
           checkoutId = localStorage.getItem("checkoutId");
@@ -48,48 +98,83 @@ function PaymentCallbackContent() {
           checkoutId = sessionId;
         }
 
-        // Handle cancellation
-        if (statusParam === "cancel" || statusParam === "CANCELLED") {
-          setStatus("error");
-          setMessage("Payment was cancelled. You can try again from setup.");
-          setTimeout(() => router.push("/dashboard/setup"), 3000);
+        // Handle cancelled checkout.
+        if (
+          statusParam === "cancel" ||
+          statusParam === "CANCELLED"
+        ) {
+          showError(
+            "Your payment was cancelled. No payment confirmation was received."
+          );
           return;
         }
 
         if (!checkoutId) {
-          setStatus("error");
-          setMessage("No payment reference found. Please contact support.");
-          setTimeout(() => router.push("/dashboard/setup"), 3000);
+          showError(
+            "We couldn't find a payment reference. Please return to setup or contact support."
+          );
           return;
         }
 
-        const response = await fetch(`/api/auth/payment/verify/${checkoutId}`, {
-          method: "GET",
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        setMessage("Checking your transaction with our payment provider...");
 
-        const data = await response.json();
+        const response = await fetch(
+          `/api/auth/payment/verify/${encodeURIComponent(checkoutId)}`,
+          {
+            method: "GET",
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+            cache: "no-store",
+          }
+        );
+
+        const data = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+          throw new Error(
+            data.message || "We couldn't verify your payment."
+          );
+        }
+
+        const paymentStatus = String(data.status || "").toUpperCase();
 
         const isPaid =
           data.success === true ||
           data.paid === true ||
-          data.status === "SUCCESS" ||
-          data.status === "PAID" ||
-          data.status === "success" ||
-          data.status === "PAYMENT_RECEIVED" ||
-          data.status === "COMPLETED";
+          [
+            "SUCCESS",
+            "PAID",
+            "PAYMENT_RECEIVED",
+            "COMPLETED",
+          ].includes(paymentStatus);
 
-        if (isPaid) {
-          setStatus("success");
-          setMessage("Payment received. Redirecting…");
+        if (!isPaid) {
+          const statusDescription = data.status || "Pending";
 
-          const salonId = salonIdParam || localStorage.getItem("setupSalonId");
-          const planId =
-            planIdParam || localStorage.getItem("setupSelectedPlanId");
+          showError(
+            `Your payment has not been confirmed yet. Current status: ${statusDescription}. You can return to setup and check again.`
+          );
+          return;
+        }
 
-          // ← match the PUT shape used by /dashboard/setup
-          try {
-            await fetch("/api/auth/business/salons/onboarding", {
+        if (!active) return;
+
+        setStatus("success");
+        setMessage("Your payment has been successfully verified.");
+        setRedirectMessage("Taking you to your application status...");
+
+        const salonId =
+          salonIdParam || localStorage.getItem("setupSalonId");
+
+        const planId =
+          planIdParam || localStorage.getItem("setupSelectedPlanId");
+
+        // Update onboarding after successful payment verification.
+        try {
+          const onboardingResponse = await fetch(
+            "/api/auth/business/salons/onboarding",
+            {
               method: "PUT",
               headers: {
                 "Content-Type": "application/json",
@@ -99,113 +184,212 @@ function PaymentCallbackContent() {
                 salonId,
                 step: "COMPLETED",
                 completed: true,
-                selectedPlanId: planId,
+                selectedPlanId: planId ? Number(planId) : null,
               }),
-            });
-          } catch (error) {
-            console.warn("Failed to update onboarding:", error);
-          }
-
-          localStorage.setItem("setupStep", "3");
-          localStorage.setItem("paymentStatus", "success");
-          localStorage.removeItem("checkoutId");
-
-          // ← go straight to /pending, skip the setup bounce
-          setTimeout(() => router.push("/pending"), 2000);
-        } else {
-          setStatus("error");
-          setMessage(
-            `Payment status: ${data.status || "unknown"}. Please contact support.`
+            }
           );
-          setTimeout(() => router.push("/dashboard/setup"), 3000);
+
+          if (!onboardingResponse.ok) {
+            console.warn(
+              "Payment was verified, but onboarding update was unsuccessful."
+            );
+          }
+        } catch (error) {
+          console.warn("Failed to update onboarding:", error);
         }
+
+        if (!active) return;
+
+        localStorage.setItem("setupStep", "3");
+        localStorage.setItem("paymentStatus", "success");
+        localStorage.removeItem("checkoutId");
+
+        scheduleRedirect("/pending", 2500);
       } catch (error) {
         console.error("Payment verification error:", error);
-        setStatus("error");
-        setMessage("We couldn't verify your payment. Please contact support.");
-        setTimeout(() => router.push("/dashboard/setup"), 3000);
+
+        showError(
+          error instanceof Error
+            ? error.message
+            : "We couldn't verify your payment. Please try again."
+        );
       }
     };
 
     verifyPayment();
-  }, [searchParams, router]);
+
+    return () => {
+      active = false;
+
+      if (redirectTimer) {
+        clearTimeout(redirectTimer);
+      }
+    };
+  }, [queryString, router]);
+
+  /* ---------------------------------------------------------------- */
+  /* Render                                                            */
+  /* ---------------------------------------------------------------- */
 
   return (
-    <div className="relative min-h-screen w-full overflow-hidden bg-gradient-to-br from-slate-900 via-purple-950 to-slate-900">
-      {/* Background */}
-      <div className="fixed inset-0 w-full h-full z-0">
-        <div className="relative w-full h-full">
-          <Image
-            src="/assets/styke-12.webp"
-            alt="Background"
-            fill
-            priority
-            className="object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-br from-black/70 via-black/50 to-black/70" />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/60" />
-          {/* <div className="absolute inset-0 bg-[url('/assets/noise.png')] opacity-10 mix-blend-overlay" /> */}
-        </div>
-      </div>
+    <main className="min-h-screen bg-[#E9D9A9] px-4 py-8 sm:px-6 flex items-center justify-center">
+      <div className="w-full max-w-5xl">
+        <div className="grid overflow-hidden rounded-[28px] bg-[#FFFEFB] shadow-[0_24px_80px_rgba(75,55,20,0.14)] lg:grid-cols-[0.9fr_1.1fr]">
 
-      {/* Glow orbs */}
-      <div className="pointer-events-none fixed inset-0 z-0">
-        <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-purple-500/20 rounded-full blur-3xl animate-pulse" />
-        <div className="absolute bottom-1/4 right-1/4 w-80 h-80 bg-pink-500/20 rounded-full blur-3xl animate-pulse delay-1000" />
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-cyan-500/5 rounded-full blur-3xl" />
-      </div>
+          {/* -------------------------------------------------------- */}
+          {/* Brand panel                                               */}
+          {/* -------------------------------------------------------- */}
 
-      {/* Card */}
-      <div className="relative z-10 min-h-screen flex items-center justify-center px-4">
-        <div className="w-full max-w-md">
-          {/* Brand */}
-          <div className="text-center mb-6">
-            <span className="font-display text-lg font-extrabold tracking-tight text-white">
-              KROWN
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-400">
-                BRAIDS
-              </span>
-            </span>
-          </div>
+          <section className="relative hidden min-h-[620px] flex-col justify-between overflow-hidden bg-[#302719] p-10 lg:flex">
+            <div className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-[#B58A4A]/15 blur-3xl" />
+            <div className="pointer-events-none absolute -bottom-24 -left-24 h-80 w-80 rounded-full bg-[#D6B77D]/10 blur-3xl" />
 
-          <div className="relative backdrop-blur-2xl bg-white/5 rounded-3xl border border-white/10 shadow-2xl shadow-black/30 overflow-hidden">
-            <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-cyan-400 to-transparent" />
+            <div className="relative z-10">
+              <Image
+                src="/assets/img/Krownbraids Crowned Beauty Logo.png"
+                alt="KrownBraids"
+                width={220}
+                height={80}
+                priority
+                className="h-auto w-48 object-contain"
+              />
 
-            <div className="pointer-events-none absolute -bottom-20 -left-20 w-40 h-40 bg-purple-500/10 rounded-full blur-2xl" />
-            <div className="pointer-events-none absolute -bottom-20 -right-20 w-40 h-40 bg-cyan-500/10 rounded-full blur-2xl" />
+              <div className="mt-20">
+                <span className="inline-flex items-center gap-2 rounded-full border border-[#D6B77D]/25 bg-[#D6B77D]/10 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#E7CC9B]">
+                  <ShieldCheckIcon className="h-3.5 w-3.5" />
+                  Secure checkout
+                </span>
 
-            <div className="relative p-8 md:p-10 text-center">
+                <h1 className="mt-6 max-w-sm text-4xl font-semibold leading-tight tracking-tight text-[#FFFEFB]">
+                  Almost there.
+                  <span className="block text-[#D6B77D]">
+                    Your salon journey starts here.
+                  </span>
+                </h1>
+
+                <p className="mt-5 max-w-sm text-sm leading-7 text-white/55">
+                  We securely verify your payment before completing your
+                  salon registration. Your application will then move
+                  forward for review.
+                </p>
+              </div>
+            </div>
+
+            <div className="relative z-10 border-t border-white/10 pt-6">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#D6B77D]/20 bg-[#D6B77D]/10">
+                  <CreditCardIcon className="h-5 w-5 text-[#D6B77D]" />
+                </div>
+
+                <div>
+                  <p className="text-sm font-medium text-white/85">
+                    Payment verification
+                  </p>
+                  <p className="mt-0.5 text-xs text-white/40">
+                    Protected payment processing
+                  </p>
+                </div>
+              </div>
+
+              <p className="mt-8 text-[10px] uppercase tracking-[0.2em] text-white/25">
+                KrownBraids · Secure salon onboarding
+              </p>
+            </div>
+          </section>
+
+          {/* -------------------------------------------------------- */}
+          {/* Status panel                                              */}
+          {/* -------------------------------------------------------- */}
+
+          <section className="flex min-h-[540px] flex-col justify-center px-6 py-12 sm:px-12 lg:px-14">
+            {/* Mobile logo */}
+            <div className="mb-12 flex justify-center lg:hidden">
+              <Image
+                src="/assets/img/Krownbraids Crowned Beauty Logo.png"
+                alt="KrownBraids"
+                width={190}
+                height={70}
+                priority
+                className="h-auto w-44 object-contain"
+              />
+            </div>
+
+            <div className="mx-auto w-full max-w-md text-center">
+
               {/* Processing */}
               {status === "processing" && (
                 <>
-                  <div className="relative mx-auto mb-6">
-                    <div className="h-16 w-16 animate-spin rounded-full border-4 border-purple-500/20 border-t-cyan-400" />
-                    <div className="absolute inset-0 h-16 w-16 rounded-full border-4 border-transparent border-r-purple-300/30 animate-pulse" />
+                  <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl border border-[#E6DDCA] bg-[#F8F4E9]">
+                    <div className="h-9 w-9 animate-spin rounded-full border-[3px] border-[#D6B77D]/30 border-t-[#9A6426]" />
                   </div>
-                  <h2 className="text-xl font-bold text-white mb-2">
-                    Verifying payment
-                  </h2>
-                  <p className="text-white/50 text-sm">{message}</p>
-                  <p className="text-white/30 text-xs mt-4">
-                    Please don&apos;t close this window.
+
+                  <p className="mt-8 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#9A6426]">
+                    Payment verification
                   </p>
+
+                  <h2 className="mt-3 text-2xl font-semibold tracking-tight text-[#302719] sm:text-3xl">
+                    Verifying your payment
+                  </h2>
+
+                  <p className="mx-auto mt-3 max-w-sm text-sm leading-6 text-[#81745F]">
+                    {message}
+                  </p>
+
+                  <div className="mt-8 rounded-2xl border border-[#EDE5D5] bg-[#FAF8F2] p-4 text-left">
+                    <div className="flex items-start gap-3">
+                      <ClockIcon className="mt-0.5 h-5 w-5 flex-shrink-0 text-[#9A6426]" />
+
+                      <div>
+                        <p className="text-sm font-semibold text-[#493A27]">
+                          Please wait
+                        </p>
+                        <p className="mt-1 text-xs leading-5 text-[#81745F]">
+                          Keep this page open while we confirm your
+                          transaction. This should only take a moment.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
                 </>
               )}
 
               {/* Success */}
               {status === "success" && (
                 <>
-                  <div className="w-16 h-16 mx-auto mb-5 rounded-full bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center">
-                    <CheckCircleIcon className="h-8 w-8 text-emerald-400" />
+                  <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl border border-[#D9E8D9] bg-[#F0F7EF]">
+                    <CheckCircleIcon className="h-10 w-10 text-[#477B4B]" />
                   </div>
-                  <h2 className="text-xl font-bold text-white mb-2">
+
+                  <p className="mt-8 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#477B4B]">
+                    Transaction confirmed
+                  </p>
+
+                  <h2 className="mt-3 text-2xl font-semibold tracking-tight text-[#302719] sm:text-3xl">
                     Payment received
                   </h2>
-                  <p className="text-white/50 text-sm">{message}</p>
 
-                  <div className="mt-6 flex items-center justify-center gap-2 text-cyan-300 text-xs">
-                    <span>Redirecting to application status</span>
-                    <ArrowRightIcon className="h-3.5 w-3.5 animate-pulse" />
+                  <p className="mx-auto mt-3 max-w-sm text-sm leading-6 text-[#81745F]">
+                    {message}
+                  </p>
+
+                  <div className="mt-8 rounded-2xl border border-[#D9E8D9] bg-[#F5F9F3] p-5 text-left">
+                    <div className="flex items-center gap-3">
+                      <CheckCircleIcon className="h-5 w-5 text-[#477B4B]" />
+
+                      <p className="text-sm font-semibold text-[#385D3B]">
+                        Payment successfully verified
+                      </p>
+                    </div>
+
+                    <p className="mt-2 pl-8 text-xs leading-5 text-[#668168]">
+                      Your registration is moving to the next stage.
+                      You can check your application status shortly.
+                    </p>
+                  </div>
+
+                  <div className="mt-7 flex items-center justify-center gap-2 text-sm font-medium text-[#9A6426]">
+                    <span>{redirectMessage}</span>
+                    <ArrowRightIcon className="h-4 w-4 animate-pulse" />
                   </div>
                 </>
               )}
@@ -213,59 +397,83 @@ function PaymentCallbackContent() {
               {/* Error */}
               {status === "error" && (
                 <>
-                  <div className="w-16 h-16 mx-auto mb-5 rounded-full bg-red-500/15 border border-red-500/30 flex items-center justify-center">
-                    <XCircleIcon className="h-8 w-8 text-red-400" />
+                  <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl border border-[#F0D8D3] bg-[#FBF1EF]">
+                    <XCircleIcon className="h-10 w-10 text-[#B45B4C]" />
                   </div>
-                  <h2 className="text-xl font-bold text-white mb-2">
-                    Payment not completed
+
+                  <p className="mt-8 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#B45B4C]">
+                    Payment status
+                  </p>
+
+                  <h2 className="mt-3 text-2xl font-semibold tracking-tight text-[#302719] sm:text-3xl">
+                    Payment not confirmed
                   </h2>
-                  <p className="text-white/50 text-sm mb-6">{message}</p>
+
+                  <p className="mx-auto mt-3 max-w-sm text-sm leading-6 text-[#81745F]">
+                    {message}
+                  </p>
+
+                  <div className="mt-8 rounded-2xl border border-[#F0D8D3] bg-[#FBF5F2] p-4 text-left">
+                    <p className="text-sm font-semibold text-[#8D4C40]">
+                      What happens next?
+                    </p>
+
+                    <p className="mt-1 text-xs leading-5 text-[#9B6C62]">
+                      You can return to your setup page to check your
+                      payment status or retry the payment if necessary.
+                    </p>
+                  </div>
 
                   <button
+                    type="button"
                     onClick={() => router.push("/dashboard/setup")}
-                    className="relative w-full bg-gradient-to-r from-cyan-500 to-purple-500 rounded-xl py-3 text-sm font-semibold text-white hover:shadow-lg hover:shadow-purple-500/30 transition-all duration-300 group overflow-hidden"
+                    className="mt-7 flex w-full items-center justify-center gap-2 rounded-xl bg-[#9A6426] px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-[#80521F] focus:outline-none focus:ring-4 focus:ring-[#9A6426]/20"
                   >
-                    <span className="relative z-10">Return to setup</span>
-                    <div className="absolute inset-0 bg-gradient-to-r from-cyan-400 to-purple-400 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                    Return to salon setup
+                    <ArrowRightIcon className="h-4 w-4" />
                   </button>
 
-                  <p className="text-white/30 text-xs mt-4">
-                    Redirecting automatically in a few seconds…
+                  <p className="mt-4 text-xs text-[#A69A84]">
+                    {redirectMessage}
                   </p>
                 </>
               )}
             </div>
-          </div>
 
-          <p className="text-center text-white/20 text-[10px] mt-6 tracking-widest uppercase">
-            Secure payment · KrownBraids
-          </p>
+            <div className="mt-auto pt-12 text-center">
+              <div className="flex items-center justify-center gap-2 text-[10px] font-medium uppercase tracking-[0.16em] text-[#A69A84]">
+                <ShieldCheckIcon className="h-3.5 w-3.5" />
+                Secure payment · KrownBraids
+              </div>
+            </div>
+          </section>
         </div>
+
+        <p className="mt-6 text-center text-[10px] font-medium uppercase tracking-[0.16em] text-[#806D49]">
+          KrownBraids · {new Date().getFullYear()}
+        </p>
       </div>
-    </div>
+    </main>
   );
 }
 
 /* ------------------------------------------------------------------ */
-/*  Page wrapper                                                       */
+/* Page wrapper                                                        */
 /* ------------------------------------------------------------------ */
 
 export default function PaymentCallback() {
   return (
     <Suspense
       fallback={
-        <div className="relative min-h-screen w-full flex items-center justify-center overflow-hidden bg-gradient-to-br from-slate-900 via-purple-950 to-slate-900">
-          <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-purple-500/20 rounded-full blur-3xl animate-pulse" />
-          <div className="absolute bottom-1/4 right-1/4 w-80 h-80 bg-pink-500/20 rounded-full blur-3xl animate-pulse delay-1000" />
+        <main className="flex min-h-screen items-center justify-center bg-[#E9D9A9] px-4">
+          <div className="w-full max-w-md rounded-3xl border border-[#E6DDCA] bg-[#FFFEFB] px-8 py-12 text-center shadow-xl">
+            <div className="mx-auto h-10 w-10 animate-spin rounded-full border-[3px] border-[#D6B77D]/30 border-t-[#9A6426]" />
 
-          <div className="relative z-10 text-center">
-            <div className="relative mx-auto">
-              <div className="h-16 w-16 animate-spin rounded-full border-4 border-purple-500/20 border-t-cyan-400" />
-              <div className="absolute inset-0 h-16 w-16 rounded-full border-4 border-transparent border-r-purple-300/30 animate-pulse" />
-            </div>
-            <p className="text-white/40 mt-4 text-sm font-medium">Loading…</p>
+            <p className="mt-5 text-sm font-medium text-[#74664F]">
+              Loading payment confirmation...
+            </p>
           </div>
-        </div>
+        </main>
       }
     >
       <PaymentCallbackContent />

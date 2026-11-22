@@ -1,9 +1,12 @@
-// app/reset-password/page.tsx
+
 "use client";
+
 import { useState, useEffect, Suspense, useRef } from "react";
+import type { KeyboardEvent, ClipboardEvent, FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
+
 import {
   KeyIcon,
   EyeIcon,
@@ -13,6 +16,10 @@ import {
   CheckCircleIcon,
   ExclamationTriangleIcon,
   XMarkIcon,
+  ShieldCheckIcon,
+  LockClosedIcon,
+  SparklesIcon,
+  EnvelopeIcon,
 } from "@heroicons/react/24/outline";
 
 function ResetPasswordContent() {
@@ -28,76 +35,118 @@ function ResetPasswordContent() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+
   const firstOtpRef = useRef<HTMLInputElement>(null);
+  const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   useEffect(() => {
-    if (emailFromQuery) setEmail(emailFromQuery);
+    if (emailFromQuery) {
+      setEmail(emailFromQuery);
+    }
   }, [emailFromQuery]);
 
-  // Auto-focus the first OTP box on mount
   useEffect(() => {
-    if (!success && firstOtpRef.current) {
-      firstOtpRef.current.focus();
+    if (!success) {
+      const timer = window.setTimeout(() => {
+        firstOtpRef.current?.focus();
+      }, 300);
+
+      return () => window.clearTimeout(timer);
     }
   }, [success]);
 
-  /* ---------- OTP handlers ---------- */
+  useEffect(() => {
+    if (!success) return;
+
+    const timer = window.setTimeout(() => {
+      router.push("/login");
+    }, 2500);
+
+    return () => window.clearTimeout(timer);
+  }, [success, router]);
 
   const handleOtpChange = (index: number, value: string) => {
     if (!/^\d*$/.test(value)) return;
     if (value.length > 1) return;
 
-    const newOtp = [...otp];
-    newOtp[index] = value;
-    setOtp(newOtp);
+    const updatedOtp = [...otp];
+    updatedOtp[index] = value;
+    setOtp(updatedOtp);
+    setError(null);
 
-    // Auto-advance
     if (value && index < 3) {
-      const nextInput = document.getElementById(`reset-otp-${index + 1}`);
-      if (nextInput) (nextInput as HTMLInputElement).focus();
+      otpRefs.current[index + 1]?.focus();
     }
   };
 
   const handleKeyDown = (
     index: number,
-    e: React.KeyboardEvent<HTMLInputElement>
+    event: KeyboardEvent<HTMLInputElement>
   ) => {
-    if (e.key === "Backspace" && !otp[index] && index > 0) {
-      const prevInput = document.getElementById(`reset-otp-${index - 1}`);
-      if (prevInput) (prevInput as HTMLInputElement).focus();
+    if (
+      event.key === "Backspace" &&
+      !otp[index] &&
+      index > 0
+    ) {
+      otpRefs.current[index - 1]?.focus();
+    }
+
+    if (event.key === "ArrowLeft" && index > 0) {
+      otpRefs.current[index - 1]?.focus();
+    }
+
+    if (event.key === "ArrowRight" && index < 3) {
+      otpRefs.current[index + 1]?.focus();
     }
   };
 
-  const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
-    e.preventDefault();
-    const pastedData = e.clipboardData.getData("text").trim();
-    const digits = pastedData.replace(/\D/g, "").slice(0, 4);
+  const handlePaste = (event: ClipboardEvent<HTMLInputElement>) => {
+    event.preventDefault();
 
-    if (digits.length === 4) {
-      setOtp(digits.split(""));
-      const lastInput = document.getElementById("reset-otp-3");
-      if (lastInput) (lastInput as HTMLInputElement).focus();
-    }
-  };
+    const pastedData = event.clipboardData
+      .getData("text")
+      .replace(/\D/g, "")
+      .slice(0, 4);
 
-  /* ---------- Submit ---------- */
+    if (!pastedData) return;
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+    const digits = [...otp];
+
+    pastedData.split("").forEach((digit, index) => {
+      digits[index] = digit;
+    });
+
+    setOtp(digits);
     setError(null);
 
+    const focusIndex = Math.min(pastedData.length, 3);
+    otpRefs.current[focusIndex]?.focus();
+  };
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setError(null);
+
+    const normalizedEmail = email.trim();
     const otpCode = otp.join("");
-    if (otpCode.length < 4) {
-      setError("Please enter the complete 4-digit reset code");
+
+    if (!normalizedEmail) {
+      setError("Please enter your email address.");
+      return;
+    }
+
+    if (otpCode.length !== 4) {
+      setError("Please enter the complete 4-digit reset code.");
+      return;
+    }
+
+    if (newPassword.length < 8) {
+      setError("Your password must contain at least 8 characters.");
       return;
     }
 
     if (newPassword !== confirmPassword) {
-      setError("Passwords do not match");
-      return;
-    }
-    if (newPassword.length < 8) {
-      setError("Password must be at least 8 characters");
+      setError("Your passwords do not match.");
       return;
     }
 
@@ -106,9 +155,11 @@ function ResetPasswordContent() {
     try {
       const res = await fetch("/api/auth/reset-password", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+        },
         body: JSON.stringify({
-          email,
+          email: normalizedEmail,
           otp: otpCode,
           newPassword,
         }),
@@ -117,155 +168,298 @@ function ResetPasswordContent() {
       const data = await res.json();
 
       if (!res.ok) {
-        throw new Error(data.message || "Failed to reset password");
+        throw new Error(data.message || "Failed to reset password.");
       }
 
       setSuccess(true);
-      setTimeout(() => {
-        router.push("/login");
-      }, 2500);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Something went wrong. Please try again."
+      );
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="relative min-h-screen w-full flex items-center justify-center overflow-hidden bg-gradient-to-br from-slate-900 via-purple-950 to-slate-900">
-      <div className="absolute inset-0 w-full h-full">
-        <div className="relative w-full h-full">
-          <Image
-            src="/assets/styke-12.webp"
-            alt=""
-            fill
-            priority
-            className="object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-br from-black/70 via-black/50 to-black/70" />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/60" />
-        </div>
+    <main className="min-h-screen bg-[#E9D9A9] flex items-center justify-center px-4 py-8 sm:px-6 lg:px-8">
+
+      {/* Background decoration */}
+      <div className="fixed inset-0 overflow-hidden pointer-events-none">
+        <div className="absolute -top-32 -right-32 h-96 w-96 rounded-full bg-[#D6B77D]/20 blur-3xl" />
+        <div className="absolute -bottom-40 -left-32 h-96 w-96 rounded-full bg-white/30 blur-3xl" />
       </div>
 
-      <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-purple-500/20 rounded-full blur-3xl animate-pulse" />
-      <div className="absolute bottom-1/4 right-1/4 w-80 h-80 bg-pink-500/20 rounded-full blur-3xl animate-pulse delay-1000" />
+      <div className="relative w-full max-w-5xl">
 
-      <div className="relative z-10 w-full max-w-md mx-4">
-        <div className="relative backdrop-blur-2xl bg-white/5 rounded-3xl border border-white/10 shadow-2xl shadow-black/30 overflow-hidden">
-          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-cyan-400 to-transparent" />
+        {/* Mobile logo */}
+        <div className="lg:hidden flex justify-center mb-6">
+          <Link href="/" aria-label="KrownBraids home">
+            <Image
+              src="/assets/img/Krownbraids Crowned Beauty Logo.png"
+              alt="KrownBraids"
+              width={180}
+              height={65}
+              priority
+              className="h-auto w-40 object-contain"
+            />
+          </Link>
+        </div>
 
-          <div className="p-8 md:p-10">
-            <div className="flex items-center justify-center gap-3 mb-6">
-              <span className="font-display text-2xl font-extrabold text-white tracking-tight">
-                KROWN
-                <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-400">
-                  BRAIDS
-                </span>
-              </span>
+        <div className="grid lg:grid-cols-[0.9fr_1.1fr] bg-[#FFFEFB] rounded-[28px] shadow-[0_25px_80px_rgba(72,49,17,0.16)] overflow-hidden border border-[#E6DDCA]">
+
+          {/* Brand panel */}
+          <section className="hidden lg:flex flex-col justify-between relative min-h-[690px] bg-[#302719] text-white p-10 xl:p-12 overflow-hidden">
+
+            <div className="absolute inset-0 opacity-15">
+              <Image
+                src="/assets/img/krown-image2.png"
+                alt=""
+                fill
+                className="object-cover"
+              />
             </div>
 
-            {success ? (
-              <div className="text-center py-4">
-                <div className="w-20 h-20 mx-auto mb-4 rounded-full bg-emerald-500/20 flex items-center justify-center">
-                  <CheckCircleIcon className="w-12 h-12 text-emerald-400" />
+            <div className="absolute inset-0 bg-gradient-to-br from-[#302719]/95 via-[#302719]/85 to-[#49351D]/90" />
+
+            <div className="relative z-10">
+              <Link href="/" aria-label="KrownBraids home">
+                <Image
+                  src="/assets/img/Krownbraids Crowned Beauty Logo.png"
+                  alt="KrownBraids"
+                  width={190}
+                  height={75}
+                  priority
+                  className="w-48 h-auto object-contain"
+                />
+              </Link>
+
+              <div className="mt-20">
+                <div className="inline-flex items-center gap-2 rounded-full border border-[#D6B77D]/30 bg-[#D6B77D]/10 px-4 py-2 text-[#E8CC9B] text-xs font-semibold tracking-wider uppercase">
+                  <ShieldCheckIcon className="w-4 h-4" />
+                  Account security
                 </div>
-                <h2 className="text-2xl font-bold text-white mb-2">
-                  Password reset
-                </h2>
-                <p className="text-white/60 text-sm">
-                  Your password has been updated.
+
+                <h1 className="mt-7 text-4xl xl:text-[42px] leading-[1.15] font-semibold tracking-tight">
+                  A fresh start
                   <br />
-                  <span className="text-white/40 text-xs">
-                    Redirecting to login…
-                  </span>
+                  for your account.
+                </h1>
+
+                <p className="mt-6 max-w-sm text-[#D8CEBD] text-sm leading-7">
+                  Create a new password and get back to managing your salon
+                  with confidence. Your account security matters to us.
                 </p>
               </div>
-            ) : (
-              <>
-                <div className="text-center mb-6">
-                  <div className="flex justify-center mb-3">
-                    <div className="p-3 rounded-full bg-cyan-500/10">
-                      <KeyIcon className="w-8 h-8 text-cyan-400" />
-                    </div>
+            </div>
+
+            <div className="relative z-10 space-y-5">
+              <div className="border-t border-white/10 pt-6">
+                <div className="flex items-start gap-4">
+                  <div className="h-11 w-11 shrink-0 rounded-xl bg-[#D6B77D]/15 flex items-center justify-center">
+                    <LockClosedIcon className="w-5 h-5 text-[#E8CC9B]" />
                   </div>
-                  <h1 className="text-2xl font-bold text-white mb-2">
-                    Reset your password
-                  </h1>
-                  <p className="text-white/40 text-sm">
-                    Enter the code we sent to{" "}
-                    <strong className="text-white/60">{email || "your email"}</strong>
+                  <div>
+                    <p className="font-semibold text-sm">Secure password recovery</p>
+                    <p className="text-xs text-[#C2B59F] mt-1 leading-5">
+                      Only a valid reset code can authorize a password change.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <p className="text-xs text-[#A99B83]">
+                © {new Date().getFullYear()} KrownBraids. All rights reserved.
+              </p>
+            </div>
+          </section>
+
+          {/* Form panel */}
+          <section className="px-6 py-9 sm:px-10 sm:py-12 lg:px-12 xl:px-16 flex flex-col justify-center min-h-[650px]">
+
+            {success ? (
+              <div className="text-center max-w-md mx-auto py-10">
+
+                <div className="mx-auto w-20 h-20 rounded-full bg-[#EDF5E9] flex items-center justify-center">
+                  <CheckCircleIcon className="w-11 h-11 text-[#527D42]" />
+                </div>
+
+                <h2 className="mt-7 text-3xl font-semibold text-[#302719]">
+                  Password updated
+                </h2>
+
+                <p className="mt-4 text-sm leading-7 text-[#74664F]">
+                  Your password has been successfully changed. You can now
+                  sign in using your new password.
+                </p>
+
+                <div className="mt-8 rounded-2xl border border-[#E6DDCA] bg-[#F9F6EF] p-4">
+                  <div className="flex items-center justify-center gap-2 text-sm font-medium text-[#6F552F]">
+                    <CheckCircleIcon className="w-5 h-5" />
+                    Password reset complete
+                  </div>
+                  <p className="mt-2 text-xs text-[#81745F]">
+                    Redirecting you to sign in...
                   </p>
                 </div>
 
+                <Link
+                  href="/login"
+                  className="mt-7 inline-flex items-center gap-2 text-sm font-semibold text-[#9A6426] hover:text-[#80521F]"
+                >
+                  Continue to sign in
+                  <ArrowRightIcon className="w-4 h-4" />
+                </Link>
+              </div>
+            ) : (
+              <>
+                {/* Heading */}
+                <div className="mb-8">
+                  <div className="w-12 h-12 rounded-2xl bg-[#F5EBD8] flex items-center justify-center">
+                    <KeyIcon className="w-6 h-6 text-[#9A6426]" />
+                  </div>
+
+                  <p className="mt-7 text-xs font-bold tracking-[0.18em] uppercase text-[#9A6426]">
+                    Password recovery
+                  </p>
+
+                  <h2 className="mt-2 text-3xl sm:text-[34px] font-semibold tracking-tight text-[#302719]">
+                    Reset your password
+                  </h2>
+
+                  <p className="mt-3 text-sm leading-6 text-[#81745F]">
+                    Enter your verification code and choose a new password
+                    for your KrownBraids account.
+                  </p>
+                </div>
+
+                {/* Error */}
                 {error && (
                   <div
                     role="alert"
-                    className="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/20 flex items-start gap-2"
+                    className="mb-6 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4"
                   >
-                    <ExclamationTriangleIcon className="w-5 h-5 text-red-400 flex-shrink-0 mt-0.5" />
-                    <p className="text-red-400 text-sm flex-1">{error}</p>
+                    <ExclamationTriangleIcon className="w-5 h-5 shrink-0 text-red-600 mt-0.5" />
+
+                    <p className="flex-1 text-sm text-red-700">
+                      {error}
+                    </p>
+
                     <button
+                      type="button"
                       onClick={() => setError(null)}
-                      className="text-red-400/60 hover:text-red-400"
+                      aria-label="Dismiss error"
+                      className="text-red-400 hover:text-red-700"
                     >
-                      <XMarkIcon className="w-4 h-4" />
+                      <XMarkIcon className="w-5 h-5" />
                     </button>
                   </div>
                 )}
 
-                <form onSubmit={handleSubmit} className="space-y-4">
+                <form onSubmit={handleSubmit} className="space-y-6">
+
+                  {/* Email */}
                   {!emailFromQuery && (
                     <div>
-                      <label className="block text-white/40 text-xs font-medium mb-1.5 tracking-wide">
-                        EMAIL
+                      <label
+                        htmlFor="reset-email"
+                        className="block text-sm font-semibold text-[#403626] mb-2"
+                      >
+                        Email address
                       </label>
-                      <input
-                        type="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        required
-                        autoComplete="email"
-                        className="w-full bg-white/5 border border-white/10 rounded-xl py-3.5 px-4 text-white placeholder:text-white/20 focus:outline-none focus:border-cyan-400/50 focus:ring-2 focus:ring-cyan-400/20 transition-all"
-                      />
+
+                      <div className="relative">
+                        <EnvelopeIcon className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-[#A3947B]" />
+
+                        <input
+                          id="reset-email"
+                          type="email"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          required
+                          autoComplete="email"
+                          placeholder="you@example.com"
+                          className="w-full rounded-xl border border-[#E6DDCA] bg-white py-3.5 pl-12 pr-4 text-sm text-[#302719] placeholder:text-[#B6AA96] outline-none transition focus:border-[#B38A4D] focus:ring-4 focus:ring-[#D6B77D]/20"
+                        />
+                      </div>
                     </div>
                   )}
 
-                  {/* 🔑 4-box OTP input */}
+                  {/* Email information */}
+                  <div className="rounded-xl border border-[#EDE5D5] bg-[#FAF7F0] px-4 py-3.5">
+                    <div className="flex items-start gap-3">
+                      <EnvelopeIcon className="w-5 h-5 shrink-0 text-[#9A6426] mt-0.5" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-[#6F552F]">
+                          Verification email
+                        </p>
+                        <p className="mt-1 text-sm text-[#81745F] break-all">
+                          {email || "Enter your email address"}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* OTP */}
                   <div>
-                    <label className="block text-white/40 text-xs font-medium mb-3 text-center tracking-wide">
-                      RESET CODE
-                    </label>
-                    <div className="flex justify-center gap-3">
+                    <div className="flex items-center justify-between mb-3">
+                      <label className="text-sm font-semibold text-[#403626]">
+                        Verification code
+                      </label>
+                      <span className="text-xs text-[#A3947B]">
+                        4-digit code
+                      </span>
+                    </div>
+
+                    <div className="flex justify-between gap-2 sm:gap-3">
                       {otp.map((digit, index) => (
                         <input
                           key={index}
                           id={`reset-otp-${index}`}
-                          ref={index === 0 ? firstOtpRef : undefined}
+                          ref={(element) => {
+                            otpRefs.current[index] = element;
+                            if (index === 0) {
+                              firstOtpRef.current = element;
+                            }
+                          }}
                           type="text"
                           inputMode="numeric"
+                          pattern="[0-9]*"
                           maxLength={1}
                           value={digit}
-                          onChange={(e) => handleOtpChange(index, e.target.value)}
+                          onChange={(e) =>
+                            handleOtpChange(index, e.target.value)
+                          }
                           onKeyDown={(e) => handleKeyDown(index, e)}
                           onPaste={handlePaste}
                           autoComplete={index === 0 ? "one-time-code" : "off"}
-                          className="w-14 h-16 text-center bg-white/5 border border-white/10 rounded-xl text-white text-2xl font-bold focus:outline-none focus:border-cyan-400/50 focus:ring-2 focus:ring-cyan-400/20 transition-all hover:border-white/20"
-                          autoFocus={index === 0}
+                          aria-label={`Verification code digit ${index + 1}`}
+                          className="w-full max-w-[68px] h-[62px] rounded-xl border border-[#E6DDCA] bg-white text-center text-2xl font-semibold text-[#302719] outline-none transition hover:border-[#CDB78F] focus:border-[#9A6426] focus:ring-4 focus:ring-[#D6B77D]/20"
                         />
                       ))}
                     </div>
-                    <p className="text-white/20 text-xs text-center mt-2">
-                      Enter the 4-digit code sent to your email
+
+                    <p className="mt-3 text-xs text-[#A3947B]">
+                      Enter the 4-digit code sent to your email address.
                     </p>
                   </div>
 
+                  {/* New password */}
                   <div>
-                    <label className="block text-white/40 text-xs font-medium mb-1.5 tracking-wide">
-                      NEW PASSWORD
+                    <label
+                      htmlFor="new-password"
+                      className="block text-sm font-semibold text-[#403626] mb-2"
+                    >
+                      New password
                     </label>
+
                     <div className="relative">
-                      <KeyIcon className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-white/30" />
+                      <LockClosedIcon className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-[#A3947B]" />
+
                       <input
+                        id="new-password"
                         type={showPassword ? "text" : "password"}
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
@@ -273,105 +467,128 @@ function ResetPasswordContent() {
                         minLength={8}
                         autoComplete="new-password"
                         placeholder="At least 8 characters"
-                        className="w-full bg-white/5 border border-white/10 rounded-xl py-3.5 pl-12 pr-12 text-white placeholder:text-white/20 focus:outline-none focus:border-cyan-400/50 focus:ring-2 focus:ring-cyan-400/20 transition-all"
+                        className="w-full rounded-xl border border-[#E6DDCA] bg-white py-3.5 pl-12 pr-12 text-sm text-[#302719] placeholder:text-[#B6AA96] outline-none transition focus:border-[#B38A4D] focus:ring-4 focus:ring-[#D6B77D]/20"
                       />
+
                       <button
                         type="button"
                         onClick={() => setShowPassword(!showPassword)}
                         aria-label={showPassword ? "Hide password" : "Show password"}
-                        className="absolute right-4 top-1/2 -translate-y-1/2 text-white/30 hover:text-white/60"
+                        className="absolute right-4 top-1/2 -translate-y-1/2 text-[#A3947B] hover:text-[#6F552F]"
                       >
                         {showPassword ? (
-                          <EyeSlashIcon className="h-5 w-5" />
+                          <EyeSlashIcon className="w-5 h-5" />
                         ) : (
-                          <EyeIcon className="h-5 w-5" />
+                          <EyeIcon className="w-5 h-5" />
                         )}
                       </button>
                     </div>
+
+                    <p className="mt-2 text-xs text-[#A3947B]">
+                      Use at least 8 characters.
+                    </p>
                   </div>
 
+                  {/* Confirm password */}
                   <div>
-                    <label className="block text-white/40 text-xs font-medium mb-1.5 tracking-wide">
-                      CONFIRM PASSWORD
+                    <label
+                      htmlFor="confirm-password"
+                      className="block text-sm font-semibold text-[#403626] mb-2"
+                    >
+                      Confirm new password
                     </label>
-                    <input
-                      type={showPassword ? "text" : "password"}
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      required
-                      autoComplete="new-password"
-                      placeholder="Re-enter new password"
-                      className="w-full bg-white/5 border border-white/10 rounded-xl py-3.5 px-4 text-white placeholder:text-white/20 focus:outline-none focus:border-cyan-400/50 focus:ring-2 focus:ring-cyan-400/20 transition-all"
-                    />
+
+                    <div className="relative">
+                      <LockClosedIcon className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-[#A3947B]" />
+
+                      <input
+                        id="confirm-password"
+                        type={showPassword ? "text" : "password"}
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        required
+                        autoComplete="new-password"
+                        placeholder="Re-enter your new password"
+                        className="w-full rounded-xl border border-[#E6DDCA] bg-white py-3.5 pl-12 pr-4 text-sm text-[#302719] placeholder:text-[#B6AA96] outline-none transition focus:border-[#B38A4D] focus:ring-4 focus:ring-[#D6B77D]/20"
+                      />
+                    </div>
                   </div>
 
+                  {/* Submit */}
                   <button
                     type="submit"
                     disabled={loading}
-                    className="relative w-full bg-gradient-to-r from-cyan-500 to-purple-500 rounded-xl py-3.5 text-white font-semibold hover:shadow-lg hover:shadow-purple-500/30 transition-all duration-300 group overflow-hidden disabled:opacity-60"
+                    className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#9A6426] px-5 py-4 text-sm font-semibold text-white shadow-lg shadow-[#9A6426]/15 transition hover:bg-[#80521F] hover:shadow-xl disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    <span className="relative z-10 flex items-center justify-center gap-2">
-                      {loading ? (
-                        <>
-                          <svg
-                            className="animate-spin h-5 w-5 text-white"
-                            fill="none"
-                            viewBox="0 0 24 24"
-                          >
-                            <circle
-                              className="opacity-25"
-                              cx="12"
-                              cy="12"
-                              r="10"
-                              stroke="currentColor"
-                              strokeWidth="4"
-                            />
-                            <path
-                              className="opacity-75"
-                              fill="currentColor"
-                              d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
-                            />
-                          </svg>
-                          <span>Resetting…</span>
-                        </>
-                      ) : (
-                        <>
-                          <span>Reset password</span>
-                          <ArrowRightIcon className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
-                        </>
-                      )}
-                    </span>
-                    <div className="absolute inset-0 bg-gradient-to-r from-cyan-400 to-purple-400 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                    {loading ? (
+                      <>
+                        <svg
+                          className="h-5 w-5 animate-spin"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          aria-hidden="true"
+                        >
+                          <circle
+                            className="opacity-25"
+                            cx="12"
+                            cy="12"
+                            r="10"
+                            stroke="currentColor"
+                            strokeWidth="4"
+                          />
+                          <path
+                            className="opacity-90"
+                            fill="currentColor"
+                            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
+                          />
+                        </svg>
+                        Updating password...
+                      </>
+                    ) : (
+                      <>
+                        Reset password
+                        <ArrowRightIcon className="w-4 h-4" />
+                      </>
+                    )}
                   </button>
                 </form>
 
-                <div className="mt-6 text-center space-y-2">
-                  <Link
-                    href="/forgot-password"
-                    className="inline-flex items-center gap-1.5 text-white/40 hover:text-white/60 text-sm transition-colors"
-                  >
-                    Didn&apos;t receive a code? Resend
-                  </Link>
-                  <div>
+                {/* Footer links */}
+                <div className="mt-8 pt-6 border-t border-[#EDE5D5] space-y-4 text-center">
+                  <p className="text-sm text-[#81745F]">
+                    Didn't receive a code?{" "}
                     <Link
-                      href="/login"
-                      className="inline-flex items-center gap-1.5 text-white/40 hover:text-white/60 text-sm transition-colors"
+                      href={
+                        email
+                          ? `/forgot-password?email=${encodeURIComponent(email)}`
+                          : "/forgot-password"
+                      }
+                      className="font-semibold text-[#9A6426] hover:text-[#80521F]"
                     >
-                      <ArrowLeftIcon className="w-4 h-4" />
-                      Back to sign in
+                      Send another code
                     </Link>
-                  </div>
+                  </p>
+
+                  <Link
+                    href="/login"
+                    className="inline-flex items-center gap-2 text-sm font-medium text-[#74664F] hover:text-[#9A6426] transition"
+                  >
+                    <ArrowLeftIcon className="w-4 h-4" />
+                    Back to sign in
+                  </Link>
                 </div>
               </>
             )}
-          </div>
+          </section>
         </div>
 
-        <p className="text-center text-white/20 text-xs mt-6 tracking-widest uppercase">
-          Secure reset · KrownBraids
-        </p>
+        {/* Page footer */}
+        <div className="mt-6 flex items-center justify-center gap-2 text-xs text-[#74664F]">
+          <ShieldCheckIcon className="w-4 h-4" />
+          <span>Secure password recovery · KrownBraids</span>
+        </div>
       </div>
-    </div>
+    </main>
   );
 }
 
@@ -379,10 +596,12 @@ export default function ResetPasswordPage() {
   return (
     <Suspense
       fallback={
-        <div className="relative min-h-screen w-full flex items-center justify-center bg-gradient-to-br from-slate-900 via-purple-950 to-slate-900">
+        <div className="min-h-screen bg-[#E9D9A9] flex items-center justify-center">
           <div className="text-center">
-            <div className="h-12 w-12 animate-spin rounded-full border-4 border-purple-500/30 border-t-cyan-400 mx-auto" />
-            <p className="text-white/40 mt-4 text-sm">Loading…</p>
+            <div className="w-11 h-11 mx-auto rounded-full border-4 border-[#D6B77D] border-t-[#9A6426] animate-spin" />
+            <p className="mt-4 text-sm text-[#74664F]">
+              Preparing secure password recovery...
+            </p>
           </div>
         </div>
       }

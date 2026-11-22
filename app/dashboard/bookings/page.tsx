@@ -1,7 +1,8 @@
-// app/dashboard/bookings/page.tsx
 "use client";
-import { useState, useEffect, useMemo } from "react";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+
 import {
   CalendarIcon,
   ClockIcon,
@@ -16,7 +17,6 @@ import {
   XMarkIcon,
   CurrencyPoundIcon,
   ScissorsIcon,
-  CheckIcon,
   NoSymbolIcon,
   CalendarDaysIcon,
   ChevronLeftIcon,
@@ -25,12 +25,20 @@ import {
   PhotoIcon,
   KeyIcon,
 } from "@heroicons/react/24/outline";
+
 import { CheckIcon as CheckIconSolid } from "@heroicons/react/24/solid";
 import { resolveBookingImageUrl } from "@/lib/imageUrl";
 
-/* ------------------------------------------------------------------ */
-/*  Types                                                              */
-/* ------------------------------------------------------------------ */
+/* -------------------------------------------------------------------------- */
+/* Types                                                                      */
+/* -------------------------------------------------------------------------- */
+
+type BookingStatus =
+  | "pending"
+  | "confirmed"
+  | "completed"
+  | "cancelled"
+  | "no-show";
 
 interface Booking {
   id: string;
@@ -44,126 +52,284 @@ interface Booking {
   time: string;
   duration: number;
   amount: number;
-  status: 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'no-show';
+  status: BookingStatus;
   notes?: string;
   paymentStatus?: string | null;
   referenceImages?: string[] | null;
 }
 
-type StatusFilter = 'all' | 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'no-show';
-type ViewMode = 'upcoming' | 'day';
+type StatusFilter = "all" | BookingStatus;
+type ViewMode = "upcoming" | "day";
 
-/* ------------------------------------------------------------------ */
-/*  Helpers                                                            */
-/* ------------------------------------------------------------------ */
+type IconComponent = React.ComponentType<
+  React.SVGProps<SVGSVGElement>
+>;
 
-const toISODate = (d: Date) => {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+/* -------------------------------------------------------------------------- */
+/* Date and formatting helpers                                                */
+/* -------------------------------------------------------------------------- */
+
+const toISODate = (date: Date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
 };
 
 const addDays = (isoDate: string, delta: number) => {
-  const d = new Date(isoDate + 'T00:00:00');
-  d.setDate(d.getDate() + delta);
-  return toISODate(d);
+  const date = new Date(`${isoDate}T00:00:00`);
+  date.setDate(date.getDate() + delta);
+
+  return toISODate(date);
 };
 
 const formatLongDate = (isoDate: string) => {
-  const d = new Date(isoDate + 'T00:00:00');
-  return d.toLocaleDateString('en-GB', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
+  const date = new Date(`${isoDate}T00:00:00`);
+
+  return date.toLocaleDateString("en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
   });
 };
 
 const formatShortDate = (isoDate: string) => {
-  const d = new Date(isoDate + 'T00:00:00');
-  return d.toLocaleDateString('en-GB', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
+  const date = new Date(`${isoDate}T00:00:00`);
+
+  return date.toLocaleDateString("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
   });
 };
 
 const formatTime = (time: string) => {
-  if (time.includes(':')) {
-    const [h, m] = time.split(':');
-    const hour = parseInt(h);
-    const ampm = hour >= 12 ? 'PM' : 'AM';
-    const h12 = hour % 12 || 12;
-    return `${h12}:${m.slice(0, 2)} ${ampm}`;
-  }
-  return time;
+  if (!time.includes(":")) return time;
+
+  const [hours, minutes] = time.split(":");
+  const hour = Number.parseInt(hours, 10);
+
+  if (Number.isNaN(hour)) return time;
+
+  const ampm = hour >= 12 ? "PM" : "AM";
+  const hour12 = hour % 12 || 12;
+
+  return `${hour12}:${minutes.slice(0, 2)} ${ampm}`;
 };
 
-const formatCurrency = (n: number) =>
-  new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(n);
+const formatCurrency = (amount: number) =>
+  new Intl.NumberFormat("en-GB", {
+    style: "currency",
+    currency: "GBP",
+  }).format(amount);
 
-const isToday = (isoDate: string) => isoDate === toISODate(new Date());
+const isToday = (date: string) =>
+  date === toISODate(new Date());
 
 const relativeDayLabel = (isoDate: string) => {
   const today = toISODate(new Date());
-  if (isoDate === today) return 'Today';
-  if (isoDate === addDays(today, 1)) return 'Tomorrow';
-  if (isoDate === addDays(today, -1)) return 'Yesterday';
-  return new Date(isoDate + 'T00:00:00').toLocaleDateString('en-GB', {
-    weekday: 'long', day: 'numeric', month: 'long',
+
+  if (isoDate === today) return "Today";
+  if (isoDate === addDays(today, 1)) return "Tomorrow";
+  if (isoDate === addDays(today, -1)) return "Yesterday";
+
+  return new Date(`${isoDate}T00:00:00`).toLocaleDateString("en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
   });
 };
 
-const mapBackendStatus = (s: string): Booking['status'] => {
-  const u = (s ?? '').toUpperCase();
-  if (u === 'PENDING') return 'pending';
-  if (u === 'CONFIRMED') return 'confirmed';
-  if (u === 'COMPLETED') return 'completed';
-  if (u === 'CANCELLED' || u === 'REJECTED') return 'cancelled';
-  if (u === 'NO_SHOW') return 'no-show';
-  return 'pending';
+const mapBackendStatus = (status: string): BookingStatus => {
+  const normalized = (status ?? "").toUpperCase();
+
+  if (normalized === "PENDING") return "pending";
+  if (normalized === "CONFIRMED") return "confirmed";
+  if (normalized === "COMPLETED") return "completed";
+  if (normalized === "CANCELLED" || normalized === "REJECTED") {
+    return "cancelled";
+  }
+  if (normalized === "NO_SHOW") return "no-show";
+
+  return "pending";
 };
 
-const toBackendStatus = (s: Booking['status']): string => {
-  switch (s) {
-    case 'pending': return 'PENDING';
-    case 'confirmed': return 'CONFIRMED';
-    case 'completed': return 'COMPLETED';
-    case 'cancelled': return 'CANCELLED';
-    case 'no-show': return 'COMPLETED';
-    default: return 'PENDING';
+const toBackendStatus = (status: BookingStatus): string => {
+  switch (status) {
+    case "pending":
+      return "PENDING";
+    case "confirmed":
+      return "CONFIRMED";
+    case "completed":
+      return "COMPLETED";
+    case "cancelled":
+      return "CANCELLED";
+    case "no-show":
+      return "COMPLETED";
+    default:
+      return "PENDING";
   }
 };
 
+/* -------------------------------------------------------------------------- */
+/* Design system                                                              */
+/* -------------------------------------------------------------------------- */
+
 const STATUS_META: Record<
-  Booking['status'],
-  { label: string; text: string; bg: string; border: string; dot: string; icon: any }
+  BookingStatus,
+  {
+    label: string;
+    text: string;
+    bg: string;
+    border: string;
+    dot: string;
+    icon: IconComponent;
+  }
 > = {
-  pending:   { label: 'Pending',   text: 'text-amber-300',   bg: 'bg-amber-500/10',   border: 'border-amber-500/30',   dot: 'bg-amber-400',   icon: ClockIcon },
-  confirmed: { label: 'Confirmed', text: 'text-cyan-300',    bg: 'bg-cyan-500/10',    border: 'border-cyan-500/30',    dot: 'bg-cyan-400',    icon: CheckIconSolid },
-  completed: { label: 'Completed', text: 'text-emerald-300', bg: 'bg-emerald-500/10', border: 'border-emerald-500/30', dot: 'bg-emerald-400', icon: CheckCircleIcon },
-  cancelled: { label: 'Cancelled', text: 'text-red-300',     bg: 'bg-red-500/10',     border: 'border-red-500/30',     dot: 'bg-red-400',     icon: XCircleIcon },
-  'no-show': { label: 'No-show',   text: 'text-white/50',    bg: 'bg-white/5',        border: 'border-white/15',       dot: 'bg-white/40',    icon: NoSymbolIcon },
+  pending: {
+    label: "Pending",
+    text: "text-[#95651F]",
+    bg: "bg-[#F8F0E2]",
+    border: "border-[#EADCC3]",
+    dot: "bg-[#C69A4E]",
+    icon: ClockIcon,
+  },
+  confirmed: {
+    label: "Confirmed",
+    text: "text-[#54765B]",
+    bg: "bg-[#EEF4EC]",
+    border: "border-[#DCE8D8]",
+    dot: "bg-[#729267]",
+    icon: CheckIconSolid,
+  },
+  completed: {
+    label: "Completed",
+    text: "text-[#54765B]",
+    bg: "bg-[#EEF4EC]",
+    border: "border-[#DCE8D8]",
+    dot: "bg-[#729267]",
+    icon: CheckCircleIcon,
+  },
+  cancelled: {
+    label: "Cancelled",
+    text: "text-[#A34E43]",
+    bg: "bg-[#FBF0ED]",
+    border: "border-[#EBD2CC]",
+    dot: "bg-[#B96A5B]",
+    icon: XCircleIcon,
+  },
+  "no-show": {
+    label: "No-show",
+    text: "text-[#81745F]",
+    bg: "bg-[#F4F0E8]",
+    border: "border-[#E8E0D2]",
+    dot: "bg-[#A0927C]",
+    icon: NoSymbolIcon,
+  },
 };
 
-/* ------------------------------------------------------------------ */
-/*  Page                                                               */
-/* ------------------------------------------------------------------ */
+const inputClass =
+  "w-full rounded-xl border border-[#E6DDCA] bg-[#FFFEFB] px-4 py-2.5 text-sm text-[#302719] placeholder:text-[#A0927C] outline-none transition focus:border-[#B98A4B] focus:ring-2 focus:ring-[#D6B77D]/25";
+
+const primaryButtonClass =
+  "inline-flex items-center justify-center gap-2 rounded-xl bg-[#9A6426] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#80521F] focus:outline-none focus:ring-2 focus:ring-[#D6B77D]/50 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
+
+const secondaryButtonClass =
+  "inline-flex items-center justify-center gap-2 rounded-xl border border-[#E6DDCA] bg-[#FFFEFB] px-4 py-2.5 text-sm font-medium text-[#74664F] transition hover:border-[#D6B77D] hover:bg-[#FDF8EF] hover:text-[#302719] disabled:cursor-not-allowed disabled:opacity-50";
+
+/* -------------------------------------------------------------------------- */
+/* Page                                                                       */
+/* -------------------------------------------------------------------------- */
 
 export default function BookingsPage() {
   const router = useRouter();
+
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<StatusFilter>('all');
-  const [searchTerm, setSearchTerm] = useState("");
-  const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
-  const [viewMode, setViewMode] = useState<ViewMode>('upcoming');
-  const [selectedDate, setSelectedDate] = useState<string>(toISODate(new Date()));
 
-  useEffect(() => { fetchBookings(); }, []);
+  const [activeTab, setActiveTab] = useState<StatusFilter>("all");
+  const [searchTerm, setSearchTerm] = useState("");
+
+  const [selectedBooking, setSelectedBooking] =
+    useState<Booking | null>(null);
+
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  const [viewMode, setViewMode] = useState<ViewMode>("upcoming");
+  const [selectedDate, setSelectedDate] = useState<string>(
+    toISODate(new Date())
+  );
+
+  /* ---------------------------------------------------------------------- */
+  /* Fetch bookings                                                         */
+  /* ---------------------------------------------------------------------- */
+
+  const fetchBookings = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+
+    try {
+      const token = localStorage.getItem("adminToken");
+
+      if (!token) {
+        router.push("/login");
+        return;
+      }
+
+      const response = await fetch("/api/auth/bookings/salon", {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        cache: "no-store",
+      });
+
+      if (response.status === 401 || response.status === 403) {
+        router.push("/login");
+        return;
+      }
+
+      if (!response.ok) {
+        throw new Error("Failed to load bookings");
+      }
+
+      const data: any[] = await response.json();
+
+      const mapped: Booking[] = data.map((booking) => ({
+        id: String(booking.id),
+        serviceId: booking.serviceId ?? "",
+        serviceName: booking.serviceName ?? "",
+        salonId: String(booking.salonId ?? ""),
+        clientName: booking.customerName ?? "",
+        clientEmail: booking.customerEmail ?? "",
+        clientPhone: booking.customerPhone ?? "",
+        date: booking.appointmentDate ?? "",
+        time: (booking.appointmentTime ?? "").slice(0, 5),
+        duration: booking.durationMinutes ?? 0,
+        amount: Number(booking.servicePrice ?? 0),
+        status: mapBackendStatus(booking.status),
+        notes: booking.notes ?? "",
+        paymentStatus: booking.paymentStatus ?? null,
+        referenceImages: booking.referenceImages ?? null,
+      }));
+
+      setBookings(mapped);
+    } catch (err) {
+      console.error("Error fetching bookings:", err);
+
+      setError(
+        err instanceof Error ? err.message : "Failed to load bookings"
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [router]);
+
+  useEffect(() => {
+    fetchBookings();
+  }, [fetchBookings]);
 
   useEffect(() => {
     const handler = () => {
@@ -171,361 +337,532 @@ export default function BookingsPage() {
       setSuccessMessage(null);
       setError(null);
     };
+
     window.addEventListener("session-expiring", handler);
-    return () => window.removeEventListener("session-expiring", handler);
+
+    return () => {
+      window.removeEventListener("session-expiring", handler);
+    };
   }, []);
 
-  const fetchBookings = async () => {
-    setLoading(true);
-    setError(null);
-
-    try {
-      const token = localStorage.getItem('adminToken');
-      if (!token) { router.push('/login'); return; }
-
-      const res = await fetch('/api/auth/bookings/salon', {
-        headers: { Authorization: `Bearer ${token}` },
-        cache: 'no-store',
-      });
-
-      if (res.status === 401 || res.status === 403) { router.push('/login'); return; }
-      if (!res.ok) throw new Error('Failed to load bookings');
-
-      const data: any[] = await res.json();
-
-      const mapped: Booking[] = data.map((b) => ({
-        id: String(b.id),
-        serviceId: b.serviceId ?? '',
-        serviceName: b.serviceName ?? '',
-        salonId: String(b.salonId ?? ''),
-        clientName: b.customerName ?? '',
-        clientEmail: b.customerEmail ?? '',
-        clientPhone: b.customerPhone ?? '',
-        date: b.appointmentDate ?? '',
-        time: (b.appointmentTime ?? '').slice(0, 5),
-        duration: b.durationMinutes ?? 0,
-        amount: Number(b.servicePrice ?? 0),
-        status: mapBackendStatus(b.status),
-        notes: b.notes ?? '',
-        paymentStatus: b.paymentStatus ?? null,
-        referenceImages: b.referenceImages ?? null,
-      }));
-
-      setBookings(mapped);
-    } catch (err) {
-      console.error('Error fetching bookings:', err);
-      setError(err instanceof Error ? err.message : 'Failed to load bookings');
-    } finally {
-      setLoading(false);
-    }
-  };
+  /* ---------------------------------------------------------------------- */
+  /* Derived data                                                           */
+  /* ---------------------------------------------------------------------- */
 
   const today = toISODate(new Date());
 
   const visibleBookings = useMemo(() => {
-    if (viewMode === 'upcoming') {
+    if (viewMode === "upcoming") {
       return bookings
-        .filter((b) => b.date >= today)
+        .filter((booking) => booking.date >= today)
         .sort((a, b) => {
-          const dateCmp = a.date.localeCompare(b.date);
-          return dateCmp !== 0 ? dateCmp : a.time.localeCompare(b.time);
+          const dateComparison = a.date.localeCompare(b.date);
+
+          return dateComparison !== 0
+            ? dateComparison
+            : a.time.localeCompare(b.time);
         });
     }
 
     return bookings
-      .filter((b) => b.date === selectedDate)
+      .filter((booking) => booking.date === selectedDate)
       .sort((a, b) => a.time.localeCompare(b.time));
   }, [bookings, selectedDate, viewMode, today]);
 
-  const stats = useMemo(() => ({
-    total: visibleBookings.length,
-    pending: visibleBookings.filter((b) => b.status === 'pending').length,
-    confirmed: visibleBookings.filter((b) => b.status === 'confirmed').length,
-    completed: visibleBookings.filter((b) => b.status === 'completed').length,
-    cancelled: visibleBookings.filter((b) => b.status === 'cancelled').length,
-    noShow: visibleBookings.filter((b) => b.status === 'no-show').length,
-    revenue: visibleBookings
-      .filter((b) => b.status === 'completed')
-      .reduce((sum, b) => sum + b.amount, 0),
-  }), [visibleBookings]);
+  const stats = useMemo(
+    () => ({
+      total: visibleBookings.length,
+
+      pending: visibleBookings.filter(
+        (booking) => booking.status === "pending"
+      ).length,
+
+      confirmed: visibleBookings.filter(
+        (booking) => booking.status === "confirmed"
+      ).length,
+
+      completed: visibleBookings.filter(
+        (booking) => booking.status === "completed"
+      ).length,
+
+      cancelled: visibleBookings.filter(
+        (booking) => booking.status === "cancelled"
+      ).length,
+
+      noShow: visibleBookings.filter(
+        (booking) => booking.status === "no-show"
+      ).length,
+
+      revenue: visibleBookings
+        .filter((booking) => booking.status === "completed")
+        .reduce((sum, booking) => sum + booking.amount, 0),
+    }),
+    [visibleBookings]
+  );
 
   const filteredBookings = useMemo(() => {
     let result = [...visibleBookings];
-    if (activeTab !== 'all') result = result.filter((b) => b.status === activeTab);
+
+    if (activeTab !== "all") {
+      result = result.filter((booking) => booking.status === activeTab);
+    }
+
     if (searchTerm.trim()) {
-      const t = searchTerm.toLowerCase();
+      const term = searchTerm.toLowerCase();
+
       result = result.filter(
-        (b) =>
-          b.clientName.toLowerCase().includes(t) ||
-          b.serviceName.toLowerCase().includes(t) ||
-          b.clientEmail.toLowerCase().includes(t) ||
-          b.clientPhone.includes(t)
+        (booking) =>
+          booking.clientName.toLowerCase().includes(term) ||
+          booking.serviceName.toLowerCase().includes(term) ||
+          booking.clientEmail.toLowerCase().includes(term) ||
+          booking.clientPhone.includes(term)
       );
     }
+
     return result;
   }, [visibleBookings, activeTab, searchTerm]);
 
-  const handleStatusChange = async (bookingId: string, newStatus: Booking['status']) => {
-    try {
-      const token = localStorage.getItem('adminToken');
-      if (!token) throw new Error('Not authenticated');
+  /* ---------------------------------------------------------------------- */
+  /* Update booking status                                                  */
+  /* ---------------------------------------------------------------------- */
 
-      const res = await fetch(
-        `/api/auth/bookings/salon/${bookingId}/status?status=${toBackendStatus(newStatus)}`,
+  const handleStatusChange = async (
+    bookingId: string,
+    newStatus: BookingStatus
+  ) => {
+    try {
+      const token = localStorage.getItem("adminToken");
+
+      if (!token) {
+        throw new Error("Not authenticated");
+      }
+
+      const response = await fetch(
+        `/api/auth/bookings/salon/${bookingId}/status?status=${toBackendStatus(
+          newStatus
+        )}`,
         {
-          method: 'PATCH',
-          headers: { Authorization: `Bearer ${token}` },
-          cache: 'no-store',
+          method: "PATCH",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+          cache: "no-store",
         }
       );
 
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.error ?? 'Failed to update');
+      if (!response.ok) {
+        const responseError = await response.json().catch(() => ({}));
+
+        throw new Error(responseError.error ?? "Failed to update");
       }
 
-      setBookings((prev) =>
-        prev.map((b) => (b.id === bookingId ? { ...b, status: newStatus } : b))
+      setBookings((previous) =>
+        previous.map((booking) =>
+          booking.id === bookingId
+            ? { ...booking, status: newStatus }
+            : booking
+        )
       );
+
       setSuccessMessage(`Booking marked as ${newStatus}.`);
-      setTimeout(() => setSuccessMessage(null), 3000);
+
+      window.setTimeout(() => {
+        setSuccessMessage(null);
+      }, 3000);
     } catch (err) {
       console.error(err);
-      setError(err instanceof Error ? err.message : 'Failed to update booking');
+
+      setError(
+        err instanceof Error ? err.message : "Failed to update booking"
+      );
     }
   };
 
+  const upcomingCount = bookings.filter(
+    (booking) => booking.date >= today
+  ).length;
+
+  const todayCount = bookings.filter(
+    (booking) => booking.date === today
+  ).length;
+
+  const tabs: {
+    id: StatusFilter;
+    label: string;
+    count: number;
+  }[] = [
+    { id: "all", label: "All bookings", count: stats.total },
+    { id: "pending", label: "Pending", count: stats.pending },
+    { id: "confirmed", label: "Confirmed", count: stats.confirmed },
+    { id: "completed", label: "Completed", count: stats.completed },
+    { id: "cancelled", label: "Cancelled", count: stats.cancelled },
+    { id: "no-show", label: "No-show", count: stats.noShow },
+  ];
+
+  /* ---------------------------------------------------------------------- */
+  /* Loading                                                                */
+  /* ---------------------------------------------------------------------- */
+
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-24">
+      <div className="flex min-h-[360px] items-center justify-center">
         <div className="text-center">
-          <div className="h-12 w-12 animate-spin rounded-full border-4 border-purple-500/30 border-t-cyan-400 mx-auto" />
-          <p className="text-white/40 mt-4 text-sm">Loading bookings</p>
+          <div className="mx-auto h-10 w-10 animate-spin rounded-full border-[3px] border-[#EADCC3] border-t-[#9A6426]" />
+
+          <p className="mt-4 text-sm font-medium text-[#74664F]">
+            Loading your bookings
+          </p>
+
+          <p className="mt-1 text-xs text-[#A0927C]">
+            Preparing your appointment diary
+          </p>
         </div>
       </div>
     );
   }
 
-  const tabs: { id: StatusFilter; label: string; count: number }[] = [
-    { id: 'all', label: 'All', count: stats.total },
-    { id: 'pending', label: 'Pending', count: stats.pending },
-    { id: 'confirmed', label: 'Confirmed', count: stats.confirmed },
-    { id: 'completed', label: 'Completed', count: stats.completed },
-    { id: 'cancelled', label: 'Cancelled', count: stats.cancelled },
-    { id: 'no-show', label: 'No-show', count: stats.noShow },
-  ];
-
-  const upcomingCount = bookings.filter((b) => b.date >= today).length;
-  const todayCount = bookings.filter((b) => b.date === today).length;
+  /* ---------------------------------------------------------------------- */
+  /* Render                                                                 */
+  /* ---------------------------------------------------------------------- */
 
   return (
     <>
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-bold bg-gradient-to-r from-white to-white/80 bg-clip-text text-transparent">
-            Bookings
-          </h1>
-          <p className="text-white/40 text-sm mt-1">
-            {viewMode === 'upcoming'
-              ? 'All upcoming appointments, most recent first.'
-              : 'Manage your appointment diary, day by day.'}
-          </p>
-        </div>
-        <button
-          onClick={fetchBookings}
-          className="self-start sm:self-auto inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium bg-white/5 hover:bg-white/10 border border-white/10 transition-all"
-        >
-          <ArrowPathIcon className="h-4 w-4" />
-          Refresh
-        </button>
-      </div>
+      <div className="space-y-6">
+        {/* Page heading */}
 
-      {successMessage && (
-        <div className="mb-4 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center gap-2">
-          <CheckCircleIcon className="h-5 w-5 text-emerald-400 flex-shrink-0" />
-          <p className="text-emerald-300 text-sm">{successMessage}</p>
-        </div>
-      )}
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#9A6426]" />
 
-      {error && (
-        <div className="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/20 flex items-center gap-2">
-          <XCircleIcon className="h-5 w-5 text-red-400 flex-shrink-0" />
-          <p className="text-red-300 text-sm">{error}</p>
-          <button onClick={() => setError(null)} className="ml-auto text-red-400/60 hover:text-red-400">
-            <XMarkIcon className="h-5 w-5" />
+              <p className="text-[10px] font-bold uppercase tracking-[0.17em] text-[#9A6426]">
+                Appointment management
+              </p>
+            </div>
+
+            <h1 className="mt-2 text-2xl font-bold tracking-tight text-[#302719] md:text-3xl">
+              Bookings
+            </h1>
+
+            <p className="mt-1 text-sm text-[#81745F]">
+              {viewMode === "upcoming"
+                ? "Keep track of upcoming appointments and manage your bookings."
+                : "Manage your appointment diary, one day at a time."}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={fetchBookings}
+            className={secondaryButtonClass}
+          >
+            <ArrowPathIcon className="h-4 w-4" />
+            Refresh bookings
           </button>
         </div>
-      )}
 
-      {/* View mode toggle */}
-      <div className="flex gap-1.5 mb-4">
-        <button
-          onClick={() => setViewMode('upcoming')}
-          className={`px-4 py-2 rounded-xl text-sm font-medium border transition-all flex items-center gap-2 ${
-            viewMode === 'upcoming'
-              ? 'bg-gradient-to-r from-cyan-500/20 to-purple-500/20 text-cyan-300 border-cyan-400/40'
-              : 'bg-white/5 text-white/60 hover:bg-white/10 border-white/10'
-          }`}
-        >
-          Upcoming
-          {upcomingCount > 0 && (
-            <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${
-              viewMode === 'upcoming' ? 'bg-cyan-500/30 text-cyan-200' : 'bg-white/10 text-white/40'
-            }`}>
-              {upcomingCount}
-            </span>
-          )}
-        </button>
-        <button
-          onClick={() => setViewMode('day')}
-          className={`px-4 py-2 rounded-xl text-sm font-medium border transition-all flex items-center gap-2 ${
-            viewMode === 'day'
-              ? 'bg-gradient-to-r from-cyan-500/20 to-purple-500/20 text-cyan-300 border-cyan-400/40'
-              : 'bg-white/5 text-white/60 hover:bg-white/10 border-white/10'
-          }`}
-        >
-          Day view
-          {todayCount > 0 && (
-            <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${
-              viewMode === 'day' ? 'bg-cyan-500/30 text-cyan-200' : 'bg-white/10 text-white/40'
-            }`}>
-              {todayCount} today
-            </span>
-          )}
-        </button>
-      </div>
+        {/* Success message */}
 
-      {/* Date navigator — only in Day view */}
-      {viewMode === 'day' && (
-        <div className="relative backdrop-blur-2xl bg-white/5 rounded-2xl border border-white/10 p-4 md:p-5 mb-6 overflow-hidden">
-          <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-cyan-400/40 to-transparent" />
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-cyan-500/25 to-purple-500/25 border border-white/10 flex items-center justify-center flex-shrink-0">
-                <CalendarDaysIcon className="h-5 w-5 text-cyan-400" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-[11px] uppercase tracking-wider text-cyan-300 font-semibold">
-                  {relativeDayLabel(selectedDate)}
-                </p>
-                <p className="text-sm text-white/60 mt-0.5 truncate">
-                  {formatLongDate(selectedDate)}
-                </p>
-              </div>
-            </div>
+        {successMessage && (
+          <div className="flex items-center gap-3 rounded-xl border border-[#DCE8D8] bg-[#EEF4EC] px-4 py-3">
+            <CheckCircleIcon className="h-5 w-5 shrink-0 text-[#54765B]" />
 
-            <div className="flex items-center gap-2 flex-wrap">
-              <div className="flex items-center gap-1 bg-white/5 border border-white/10 rounded-xl p-1">
-                <button onClick={() => setSelectedDate(addDays(selectedDate, -1))} className="p-2 rounded-lg hover:bg-white/10 transition-all" aria-label="Previous day">
-                  <ChevronLeftIcon className="h-4 w-4 text-white/70" />
-                </button>
-                <button
-                  onClick={() => setSelectedDate(today)}
-                  disabled={isToday(selectedDate)}
-                  className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                    isToday(selectedDate)
-                      ? 'text-white/30 cursor-not-allowed'
-                      : 'text-white bg-gradient-to-r from-cyan-500 to-purple-500 hover:shadow-lg hover:shadow-purple-500/30'
-                  }`}
-                >
-                  Today
-                </button>
-                <button onClick={() => setSelectedDate(addDays(selectedDate, 1))} className="p-2 rounded-lg hover:bg-white/10 transition-all" aria-label="Next day">
-                  <ChevronRightIcon className="h-4 w-4 text-white/70" />
-                </button>
-              </div>
+            <p className="text-sm font-medium text-[#54765B]">
+              {successMessage}
+            </p>
 
-              <label className="relative">
-                <CalendarIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-white/40 pointer-events-none" />
-                <input
-                  type="date"
-                  value={selectedDate}
-                  onChange={(e) => setSelectedDate(e.target.value)}
-                  className="bg-white/5 border border-white/10 rounded-xl pl-9 pr-3 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-400/50 focus:ring-2 focus:ring-cyan-400/20 transition-all [color-scheme:dark]"
-                />
-              </label>
-            </div>
+            <button
+              type="button"
+              onClick={() => setSuccessMessage(null)}
+              className="ml-auto rounded-lg p-1 text-[#729267] transition hover:bg-white/70"
+              aria-label="Dismiss success message"
+            >
+              <XMarkIcon className="h-4 w-4" />
+            </button>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4 mb-6">
-        <StatCard
-          label={viewMode === 'upcoming' ? 'Upcoming bookings' : (isToday(selectedDate) ? "Today's bookings" : 'Total on this day')}
-          value={stats.total.toString()}
-          icon={CalendarIcon}
-          color="text-cyan-400"
-        />
-        <StatCard label="Pending approval" value={stats.pending.toString()} icon={ClockIcon} color="text-amber-400" />
-        <StatCard label="Confirmed" value={stats.confirmed.toString()} icon={CheckIconSolid} color="text-cyan-400" />
-        <StatCard label="Revenue" value={formatCurrency(stats.revenue)} icon={BanknotesIcon} color="text-emerald-400" />
-      </div>
+        {/* Error message */}
 
-      {/* Search */}
-      <div className="mb-4">
-        <div className="relative">
-          <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-white/30" />
-          <input
-            type="text"
-            placeholder={
-              viewMode === 'upcoming'
-                ? 'Search upcoming by client, service, email, or phone…'
-                : 'Search this day by client, service, email, or phone…'
-            }
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full bg-white/5 border border-white/10 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-white/30 focus:outline-none focus:border-cyan-400/50 focus:ring-2 focus:ring-cyan-400/20 transition-all"
-          />
-        </div>
-      </div>
+        {error && (
+          <div className="flex items-center gap-3 rounded-xl border border-[#EBD2CC] bg-[#FBF0ED] px-4 py-3">
+            <XCircleIcon className="h-5 w-5 shrink-0 text-[#A34E43]" />
 
-      {/* Status tabs */}
-      <div className="flex flex-wrap gap-1.5 mb-6">
-        {tabs.map((tab) => (
+            <p className="text-sm text-[#A34E43]">{error}</p>
+
+            <button
+              type="button"
+              onClick={() => setError(null)}
+              className="ml-auto rounded-lg p-1 text-[#A34E43] transition hover:bg-white/70"
+              aria-label="Dismiss error"
+            >
+              <XMarkIcon className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
+        {/* View selector */}
+
+        <div className="flex flex-wrap items-center gap-2">
           <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={`px-4 py-2 rounded-xl text-sm font-medium transition-all flex items-center gap-2 border ${
-              activeTab === tab.id
-                ? 'bg-gradient-to-r from-cyan-500/20 to-purple-500/20 text-cyan-300 border-cyan-400/40'
-                : 'bg-white/5 text-white/60 hover:bg-white/10 border-white/10'
+            type="button"
+            onClick={() => setViewMode("upcoming")}
+            className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition ${
+              viewMode === "upcoming"
+                ? "border-[#E8D9BC] bg-[#F7EEDC] text-[#80521F]"
+                : "border-[#E6DDCA] bg-[#FFFEFB] text-[#74664F] hover:bg-[#FDF8EF]"
             }`}
           >
-            {tab.label}
-            {tab.count > 0 && (
-              <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${
-                activeTab === tab.id ? 'bg-cyan-500/30 text-cyan-200' : 'bg-white/10 text-white/40'
-              }`}>
-                {tab.count}
-              </span>
-            )}
+            <CalendarIcon className="h-4 w-4" />
+
+            Upcoming
+
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10px] ${
+                viewMode === "upcoming"
+                  ? "bg-[#EADCC3] text-[#80521F]"
+                  : "bg-[#F4F0E8] text-[#81745F]"
+              }`}
+            >
+              {upcomingCount}
+            </span>
           </button>
-        ))}
+
+          <button
+            type="button"
+            onClick={() => setViewMode("day")}
+            className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition ${
+              viewMode === "day"
+                ? "border-[#E8D9BC] bg-[#F7EEDC] text-[#80521F]"
+                : "border-[#E6DDCA] bg-[#FFFEFB] text-[#74664F] hover:bg-[#FDF8EF]"
+            }`}
+          >
+            <CalendarDaysIcon className="h-4 w-4" />
+
+            Day view
+
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10px] ${
+                viewMode === "day"
+                  ? "bg-[#EADCC3] text-[#80521F]"
+                  : "bg-[#F4F0E8] text-[#81745F]"
+              }`}
+            >
+              {todayCount} today
+            </span>
+          </button>
+        </div>
+
+        {/* Day navigator */}
+
+        {viewMode === "day" && (
+          <section className="rounded-2xl border border-[#E6DDCA] bg-[#FFFEFB] p-4 shadow-[0_2px_12px_rgba(48,39,25,0.03)] md:p-5">
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#E7D5B5] bg-[#F4E8D1]">
+                  <CalendarDaysIcon className="h-5 w-5 text-[#9A6426]" />
+                </div>
+
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#9A6426]">
+                    {relativeDayLabel(selectedDate)}
+                  </p>
+
+                  <p className="mt-0.5 truncate text-sm font-semibold text-[#302719]">
+                    {formatLongDate(selectedDate)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1 rounded-xl border border-[#E6DDCA] bg-[#FDF8EF] p-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedDate(addDays(selectedDate, -1))
+                    }
+                    className="rounded-lg p-2 text-[#74664F] transition hover:bg-white hover:text-[#302719]"
+                    aria-label="Previous day"
+                  >
+                    <ChevronLeftIcon className="h-4 w-4" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDate(today)}
+                    disabled={isToday(selectedDate)}
+                    className="rounded-lg px-3 py-2 text-xs font-semibold text-[#80521F] transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Today
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedDate(addDays(selectedDate, 1))
+                    }
+                    className="rounded-lg p-2 text-[#74664F] transition hover:bg-white hover:text-[#302719]"
+                    aria-label="Next day"
+                  >
+                    <ChevronRightIcon className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <label className="relative">
+                  <span className="sr-only">Select booking date</span>
+
+                  <CalendarIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9A6426]" />
+
+                  <input
+                    type="date"
+                    value={selectedDate}
+                    onChange={(event) =>
+                      setSelectedDate(event.target.value)
+                    }
+                    className="rounded-xl border border-[#E6DDCA] bg-[#FFFEFB] py-2.5 pl-9 pr-3 text-sm text-[#302719] outline-none transition focus:border-[#B98A4B] focus:ring-2 focus:ring-[#D6B77D]/25"
+                  />
+                </label>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* Statistics */}
+
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatCard
+            label={
+              viewMode === "upcoming"
+                ? "Upcoming bookings"
+                : isToday(selectedDate)
+                  ? "Today's bookings"
+                  : "Bookings on this day"
+            }
+            value={stats.total.toString()}
+            icon={CalendarIcon}
+            tone="gold"
+          />
+
+          <StatCard
+            label="Pending approval"
+            value={stats.pending.toString()}
+            icon={ClockIcon}
+            tone="amber"
+          />
+
+          <StatCard
+            label="Confirmed"
+            value={stats.confirmed.toString()}
+            icon={CheckIconSolid}
+            tone="sage"
+          />
+
+          <StatCard
+            label="Completed revenue"
+            value={formatCurrency(stats.revenue)}
+            icon={BanknotesIcon}
+            tone="neutral"
+          />
+        </div>
+
+        {/* Search */}
+
+        <section className="rounded-2xl border border-[#E6DDCA] bg-[#FFFEFB] p-4 shadow-[0_2px_12px_rgba(48,39,25,0.025)]">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-sm font-semibold text-[#302719]">
+                Find a booking
+              </h2>
+
+              <p className="mt-0.5 text-xs text-[#81745F]">
+                Search by customer, service, email or phone number.
+              </p>
+            </div>
+
+            <div className="relative w-full sm:max-w-sm">
+              <MagnifyingGlassIcon className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#A0927C]" />
+
+              <input
+                type="search"
+                placeholder="Search bookings..."
+                value={searchTerm}
+                onChange={(event) => setSearchTerm(event.target.value)}
+                className={`${inputClass} pl-10`}
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* Status filters */}
+
+        <div>
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-[#302719]">
+              Booking status
+            </h2>
+
+            <span className="text-xs text-[#A0927C]">
+              {filteredBookings.length} results
+            </span>
+          </div>
+
+          <div className="flex gap-2 overflow-x-auto pb-2">
+            {tabs.map((tab) => {
+              const active = activeTab === tab.id;
+
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`inline-flex shrink-0 items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
+                    active
+                      ? "border-[#E8D9BC] bg-[#F7EEDC] text-[#80521F]"
+                      : "border-[#E6DDCA] bg-[#FFFEFB] text-[#74664F] hover:bg-[#FDF8EF]"
+                  }`}
+                >
+                  {tab.label}
+
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] ${
+                      active
+                        ? "bg-[#EADCC3] text-[#80521F]"
+                        : "bg-[#F4F0E8] text-[#81745F]"
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Booking list */}
+
+        {filteredBookings.length === 0 ? (
+          <EmptyState
+            viewMode={viewMode}
+            date={selectedDate}
+            hasSearch={searchTerm.trim().length > 0}
+            hasFilter={activeTab !== "all"}
+          />
+        ) : (
+          <div className="space-y-3">
+            {filteredBookings.map((booking) => (
+              <BookingRow
+                key={booking.id}
+                booking={booking}
+                viewMode={viewMode}
+                onView={() => setSelectedBooking(booking)}
+                onStatusChange={handleStatusChange}
+              />
+            ))}
+          </div>
+        )}
       </div>
 
-      {/* List */}
-      {filteredBookings.length === 0 ? (
-        <EmptyState
-          viewMode={viewMode}
-          date={selectedDate}
-          hasSearch={searchTerm.trim().length > 0}
-          hasFilter={activeTab !== 'all'}
-        />
-      ) : (
-        <div className="space-y-3">
-          {filteredBookings.map((booking) => (
-            <BookingRow
-              key={booking.id}
-              booking={booking}
-              viewMode={viewMode}
-              onView={() => setSelectedBooking(booking)}
-              onStatusChange={handleStatusChange}
-            />
-          ))}
-        </div>
-      )}
+      {/* Booking details */}
 
       {selectedBooking && (
         <BookingDetailsModal
@@ -539,21 +876,68 @@ export default function BookingsPage() {
   );
 }
 
-/* ------------------------------------------------------------------ */
-/*  Subcomponents                                                      */
-/* ------------------------------------------------------------------ */
+/* -------------------------------------------------------------------------- */
+/* Stat card                                                                  */
+/* -------------------------------------------------------------------------- */
 
-function StatCard({ label, value, icon: Icon, color }: { label: string; value: string; icon: any; color: string }) {
+function StatCard({
+  label,
+  value,
+  icon: Icon,
+  tone,
+}: {
+  label: string;
+  value: string;
+  icon: IconComponent;
+  tone: "gold" | "amber" | "sage" | "neutral";
+}) {
+  const tones = {
+    gold: {
+      icon: "bg-[#F4E8D1] text-[#9A6426]",
+      accent: "bg-[#C69A4E]",
+    },
+    amber: {
+      icon: "bg-[#F8F0E2] text-[#95651F]",
+      accent: "bg-[#C69A4E]",
+    },
+    sage: {
+      icon: "bg-[#EEF4EC] text-[#54765B]",
+      accent: "bg-[#729267]",
+    },
+    neutral: {
+      icon: "bg-[#F4F0E8] text-[#74664F]",
+      accent: "bg-[#A0927C]",
+    },
+  };
+
   return (
-    <div className="backdrop-blur-2xl bg-white/5 rounded-xl p-4 border border-white/10 hover:border-white/20 transition-all">
-      <div className="flex items-center gap-3 mb-2">
-        <div className="p-2 rounded-lg bg-white/5"><Icon className={`h-5 w-5 ${color}`} /></div>
+    <div className="relative overflow-hidden rounded-2xl border border-[#E6DDCA] bg-[#FFFEFB] p-4 shadow-[0_2px_12px_rgba(48,39,25,0.025)] transition hover:border-[#D6B77D]">
+      <div
+        className={`absolute bottom-0 left-0 top-0 w-[3px] ${tones[tone].accent}`}
+      />
+
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#81745F]">
+          {label}
+        </p>
+
+        <div
+          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${tones[tone].icon}`}
+        >
+          <Icon className="h-[18px] w-[18px]" />
+        </div>
       </div>
-      <p className="text-2xl font-bold text-white">{value}</p>
-      <p className="text-[11px] text-white/40 mt-1 uppercase tracking-wide">{label}</p>
+
+      <p className="mt-3 break-words text-2xl font-bold tracking-tight text-[#302719]">
+        {value}
+      </p>
     </div>
   );
 }
+
+/* -------------------------------------------------------------------------- */
+/* Booking row                                                                */
+/* -------------------------------------------------------------------------- */
 
 function BookingRow({
   booking,
@@ -564,90 +948,201 @@ function BookingRow({
   booking: Booking;
   viewMode: ViewMode;
   onView: () => void;
-  onStatusChange: (id: string, s: Booking['status']) => void;
+  onStatusChange: (id: string, status: BookingStatus) => void;
 }) {
   const meta = STATUS_META[booking.status];
   const StatusIcon = meta.icon;
-  const showDate = viewMode === 'upcoming' && !isToday(booking.date);
+
+  const showDate = viewMode === "upcoming" && !isToday(booking.date);
 
   return (
-    <div className="group relative backdrop-blur-2xl bg-white/5 rounded-2xl border border-white/10 hover:border-cyan-400/20 transition-all overflow-hidden">
-      <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-cyan-400/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-      <div className="p-4 md:p-5 flex flex-col lg:flex-row lg:items-center gap-4">
-        <div className="flex lg:flex-col items-center lg:items-start gap-3 lg:gap-1 lg:w-24 flex-shrink-0">
-          <div className="text-lg font-semibold text-cyan-300 font-mono">{formatTime(booking.time)}</div>
-          {showDate ? (
-            <div className="text-[11px] text-cyan-400/80 font-medium">{formatShortDate(booking.date)}</div>
-          ) : (
-            <div className="text-[11px] text-white/40">{booking.duration} min</div>
-          )}
-          {showDate && (
-            <div className="text-[10px] text-white/30">{booking.duration} min</div>
-          )}
+    <article className="group rounded-2xl border border-[#E6DDCA] bg-[#FFFEFB] p-4 shadow-[0_2px_12px_rgba(48,39,25,0.025)] transition hover:border-[#D6B77D] hover:shadow-[0_5px_18px_rgba(48,39,25,0.06)] md:p-5">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
+        {/* Appointment time */}
+
+        <div className="flex items-center gap-3 lg:w-28 lg:shrink-0 lg:flex-col lg:items-start lg:gap-1">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FDF5EA] text-[#9A6426] lg:hidden">
+            <ClockIcon className="h-5 w-5" />
+          </div>
+
+          <div>
+            <p className="font-mono text-lg font-bold tracking-tight text-[#80521F]">
+              {formatTime(booking.time)}
+            </p>
+
+            {showDate ? (
+              <p className="mt-0.5 text-[11px] font-semibold text-[#9A6426]">
+                {formatShortDate(booking.date)}
+              </p>
+            ) : (
+              <p className="mt-0.5 text-[11px] text-[#A0927C]">
+                {booking.duration} minutes
+              </p>
+            )}
+
+            {showDate && (
+              <p className="mt-0.5 text-[10px] text-[#A0927C]">
+                {booking.duration} minutes
+              </p>
+            )}
+          </div>
         </div>
-        <div className="hidden lg:block w-px h-14 bg-white/10" />
-        <div className="flex-1 min-w-0">
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500/25 to-purple-500/25 border border-white/10 flex items-center justify-center flex-shrink-0">
-              <UserIcon className="h-5 w-5 text-cyan-400" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h4 className="font-semibold text-white truncate">{booking.clientName}</h4>
-                <span className={`text-[11px] font-medium px-2 py-0.5 rounded-full border flex items-center gap-1 ${meta.bg} ${meta.text} ${meta.border}`}>
-                  <StatusIcon className="h-3 w-3" />{meta.label}
-                </span>
-                {booking.referenceImages && booking.referenceImages.length > 0 && (
-                  <span className="text-[10px] text-cyan-300/80 flex items-center gap-1">
+
+        <div className="hidden h-14 w-px shrink-0 bg-[#EDE5D5] lg:block" />
+
+        {/* Client and service */}
+
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#E7D5B5] bg-[#F4E8D1]">
+            <UserIcon className="h-5 w-5 text-[#9A6426]" />
+          </div>
+
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="truncate text-sm font-bold text-[#302719]">
+                {booking.clientName || "Unnamed client"}
+              </h3>
+
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-[10px] font-semibold ${meta.bg} ${meta.text} ${meta.border}`}
+              >
+                <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
+                {meta.label}
+              </span>
+
+              {booking.referenceImages &&
+                booking.referenceImages.length > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#F4F0E8] px-2 py-1 text-[10px] font-medium text-[#74664F]">
                     <PhotoIcon className="h-3 w-3" />
-                    {booking.referenceImages.length}
+                    {booking.referenceImages.length} photos
                   </span>
                 )}
-              </div>
-              <p className="text-white/60 text-sm truncate mt-0.5">{booking.serviceName}</p>
-              <div className="flex flex-wrap items-center gap-3 text-xs text-white/40 mt-1.5">
-                <span className="flex items-center gap-1"><EnvelopeIcon className="h-3 w-3" /><span className="hidden sm:inline">{booking.clientEmail}</span><span className="sm:hidden">Email</span></span>
-                <span className="flex items-center gap-1"><PhoneIcon className="h-3 w-3" /><span className="hidden sm:inline">{booking.clientPhone}</span><span className="sm:hidden">Phone</span></span>
-                <span className="flex items-center gap-1 text-cyan-300"><CurrencyPoundIcon className="h-3 w-3" />{formatCurrency(booking.amount)}</span>
-              </div>
+            </div>
+
+            <p className="mt-1 truncate text-sm font-medium text-[#74664F]">
+              {booking.serviceName || "Service not specified"}
+            </p>
+
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[#A0927C]">
+              <span className="inline-flex items-center gap-1.5">
+                <EnvelopeIcon className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden max-w-[180px] truncate sm:inline">
+                  {booking.clientEmail || "No email"}
+                </span>
+                <span className="sm:hidden">Email</span>
+              </span>
+
+              <span className="inline-flex items-center gap-1.5">
+                <PhoneIcon className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden sm:inline">
+                  {booking.clientPhone || "No phone"}
+                </span>
+                <span className="sm:hidden">Phone</span>
+              </span>
+
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[#80521F]">
+                <CurrencyPoundIcon className="h-3.5 w-3.5" />
+                {formatCurrency(booking.amount)}
+              </span>
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          {booking.status === 'pending' && (
+
+        {/* Actions */}
+
+        <div className="flex flex-wrap items-center gap-2 border-t border-[#EDE5D5] pt-3 lg:border-0 lg:pt-0">
+          {booking.status === "pending" && (
             <>
-              <ActionButton onClick={() => onStatusChange(booking.id, 'confirmed')} variant="success" icon={CheckIcon} label="Confirm" />
-              <ActionButton onClick={() => onStatusChange(booking.id, 'cancelled')} variant="danger" icon={XCircleIcon} label="Cancel" />
+              <ActionButton
+                onClick={() => onStatusChange(booking.id, "confirmed")}
+                variant="success"
+                icon={CheckIconSolid}
+                label="Confirm"
+              />
+
+              <ActionButton
+                onClick={() => onStatusChange(booking.id, "cancelled")}
+                variant="danger"
+                icon={XCircleIcon}
+                label="Cancel"
+              />
             </>
           )}
-          {booking.status === 'confirmed' && (
-            // Completion goes through the OTP modal. Row-level only offers Cancel.
-            <ActionButton onClick={() => onStatusChange(booking.id, 'cancelled')} variant="danger" icon={XCircleIcon} label="Cancel" />
+
+          {booking.status === "confirmed" && (
+            <ActionButton
+              onClick={() => onStatusChange(booking.id, "cancelled")}
+              variant="danger"
+              icon={XCircleIcon}
+              label="Cancel"
+            />
           )}
-          {(booking.status === 'completed' || booking.status === 'no-show') && (
-            <ActionButton onClick={() => onStatusChange(booking.id, 'confirmed')} variant="neutral" icon={ArrowPathIcon} label="Reopen" />
+
+          {(booking.status === "completed" ||
+            booking.status === "no-show") && (
+            <ActionButton
+              onClick={() => onStatusChange(booking.id, "confirmed")}
+              variant="neutral"
+              icon={ArrowPathIcon}
+              label="Reopen"
+            />
           )}
-          <button onClick={onView} className="p-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 transition-all" title="View details">
-            <EyeIcon className="h-4 w-4 text-white/60" />
+
+          <button
+            type="button"
+            onClick={onView}
+            className="inline-flex h-9 items-center justify-center gap-2 rounded-xl border border-[#E6DDCA] bg-[#FFFEFB] px-3 text-xs font-semibold text-[#74664F] transition hover:border-[#D6B77D] hover:bg-[#FDF8EF] hover:text-[#80521F]"
+            title="View booking details"
+          >
+            <EyeIcon className="h-4 w-4" />
+            <span className="sm:hidden">Details</span>
+            <span className="hidden sm:inline">View</span>
           </button>
         </div>
       </div>
-    </div>
+    </article>
   );
 }
 
-function ActionButton({ onClick, variant, icon: Icon, label }: { onClick: () => void; variant: 'success' | 'danger' | 'neutral'; icon: any; label: string }) {
-  const styles: Record<string, string> = {
-    success: 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/30 text-emerald-300',
-    danger: 'bg-red-500/15 hover:bg-red-500/25 border-red-500/30 text-red-300',
-    neutral: 'bg-white/5 hover:bg-white/10 border-white/10 text-white/70',
+/* -------------------------------------------------------------------------- */
+/* Action button                                                              */
+/* -------------------------------------------------------------------------- */
+
+function ActionButton({
+  onClick,
+  variant,
+  icon: Icon,
+  label,
+}: {
+  onClick: () => void;
+  variant: "success" | "danger" | "neutral";
+  icon: IconComponent;
+  label: string;
+}) {
+  const styles = {
+    success:
+      "border-[#DCE8D8] bg-[#EEF4EC] text-[#54765B] hover:bg-[#E4EEE1]",
+    danger:
+      "border-[#EBD2CC] bg-[#FBF0ED] text-[#A34E43] hover:bg-[#F7E7E2]",
+    neutral:
+      "border-[#E6DDCA] bg-[#F4F0E8] text-[#74664F] hover:bg-[#EDE5D5]",
   };
+
   return (
-    <button onClick={onClick} className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-all flex items-center gap-1.5 ${styles[variant]}`}>
-      <Icon className="h-3.5 w-3.5" />{label}
+    <button
+      type="button"
+      onClick={onClick}
+      className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${styles[variant]}`}
+    >
+      <Icon className="h-3.5 w-3.5" />
+      {label}
     </button>
   );
 }
+
+/* -------------------------------------------------------------------------- */
+/* Empty state                                                                */
+/* -------------------------------------------------------------------------- */
 
 function EmptyState({
   viewMode,
@@ -660,35 +1155,41 @@ function EmptyState({
   hasSearch: boolean;
   hasFilter: boolean;
 }) {
-  const title = viewMode === 'upcoming'
-    ? 'No upcoming bookings'
-    : `No bookings for ${relativeDayLabel(date).toLowerCase()}`;
+  const title =
+    viewMode === "upcoming"
+      ? "No upcoming bookings"
+      : `No bookings for ${relativeDayLabel(date).toLowerCase()}`;
 
   return (
-    <div className="relative backdrop-blur-2xl bg-white/5 rounded-3xl border border-white/10 p-12 text-center overflow-hidden">
-      <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-cyan-400 to-transparent" />
-      <div className="flex justify-center mb-4">
-        <div className="p-4 rounded-2xl bg-gradient-to-br from-cyan-500/15 to-purple-500/15 border border-white/10">
-          <CalendarDaysIcon className="h-12 w-12 text-cyan-400" />
-        </div>
+    <div className="rounded-2xl border border-dashed border-[#DCCFB8] bg-[#FFFEFB] px-5 py-14 text-center">
+      <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-[#E7D5B5] bg-[#FDF5EA]">
+        <CalendarDaysIcon className="h-8 w-8 text-[#9A6426]" />
       </div>
-      <h3 className="text-lg font-semibold text-white mb-2">{title}</h3>
-      <p className="text-white/40 text-sm max-w-sm mx-auto">
+
+      <h3 className="mt-5 text-base font-bold text-[#302719]">
         {hasSearch
-          ? 'Try a different search term, or clear the filter.'
+          ? "No matching bookings"
           : hasFilter
-          ? 'Try switching back to the "All" tab.'
-          : viewMode === 'upcoming'
-          ? 'New bookings from clients will appear here automatically.'
-          : 'Nothing booked yet. Use the arrows above to check another day.'}
+            ? "No bookings in this category"
+            : title}
+      </h3>
+
+      <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-[#81745F]">
+        {hasSearch
+          ? "Try another search term or clear your search to see more bookings."
+          : hasFilter
+            ? 'Try selecting "All bookings" to see every appointment.'
+            : viewMode === "upcoming"
+              ? "New appointments from your clients will appear here."
+              : "There are no appointments scheduled for this date. Use the date controls to check another day."}
       </p>
     </div>
   );
 }
 
-/* ------------------------------------------------------------------ */
-/*  Booking details modal with OTP completion flow                    */
-/* ------------------------------------------------------------------ */
+/* -------------------------------------------------------------------------- */
+/* Booking details modal                                                      */
+/* -------------------------------------------------------------------------- */
 
 function BookingDetailsModal({
   booking,
@@ -698,237 +1199,426 @@ function BookingDetailsModal({
 }: {
   booking: Booking;
   onClose: () => void;
-  onStatusChange: (id: string, s: Booking['status']) => void;
+  onStatusChange: (id: string, status: BookingStatus) => void;
   onRefresh: () => void;
 }) {
   const meta = STATUS_META[booking.status];
+  const StatusIcon = meta.icon;
 
-  // OTP state
   const [otpRequested, setOtpRequested] = useState(false);
-  const [otp, setOtp] = useState('');
+  const [otp, setOtp] = useState("");
   const [otpError, setOtpError] = useState<string | null>(null);
   const [otpLoading, setOtpLoading] = useState(false);
   const [requestLoading, setRequestLoading] = useState(false);
 
+  /* ---------------------------------------------------------------------- */
+  /* Request completion code                                                */
+  /* ---------------------------------------------------------------------- */
+
   const handleRequestCode = async () => {
     setRequestLoading(true);
     setOtpError(null);
+
     try {
-      const token = localStorage.getItem('adminToken');
-      const res = await fetch(
+      const token = localStorage.getItem("adminToken");
+
+      if (!token) {
+        throw new Error("Not authenticated");
+      }
+
+      const response = await fetch(
         `/api/auth/bookings/salon/${booking.id}/request-completion`,
         {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${token}` },
-          cache: 'no-store',
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+          cache: "no-store",
         }
       );
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.error ?? 'Could not send code');
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(data.error ?? "Could not send code");
       }
+
       setOtpRequested(true);
     } catch (err) {
-      setOtpError(err instanceof Error ? err.message : 'Could not send code');
+      setOtpError(
+        err instanceof Error ? err.message : "Could not send code"
+      );
     } finally {
       setRequestLoading(false);
     }
   };
 
+  /* ---------------------------------------------------------------------- */
+  /* Verify completion code                                                 */
+  /* ---------------------------------------------------------------------- */
+
   const handleVerifyCode = async () => {
     if (otp.length !== 6) {
-      setOtpError('Enter the 6-digit code');
+      setOtpError("Enter the 6-digit code");
       return;
     }
+
     setOtpLoading(true);
     setOtpError(null);
+
     try {
-      const token = localStorage.getItem('adminToken');
-      const res = await fetch(
+      const token = localStorage.getItem("adminToken");
+
+      if (!token) {
+        throw new Error("Not authenticated");
+      }
+
+      const response = await fetch(
         `/api/auth/bookings/salon/${booking.id}/verify-completion`,
         {
-          method: 'POST',
+          method: "POST",
           headers: {
-            'Content-Type': 'application/json',
+            "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({ otp }),
-          cache: 'no-store',
+          cache: "no-store",
         }
       );
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.error ?? 'Invalid code');
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(data.error ?? "Invalid code");
       }
+
       onRefresh();
       onClose();
     } catch (err) {
-      setOtpError(err instanceof Error ? err.message : 'Invalid code');
+      setOtpError(
+        err instanceof Error ? err.message : "Invalid code"
+      );
     } finally {
       setOtpLoading(false);
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4 md:pl-72 bg-black/70 backdrop-blur-md">
-      <div className="relative backdrop-blur-2xl bg-slate-900/95 rounded-t-3xl sm:rounded-3xl border border-white/10 w-full max-w-lg max-h-[90vh] overflow-y-auto custom-scrollbar shadow-2xl shadow-black/50">
-        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-cyan-400 to-transparent rounded-t-3xl" />
+  /* ---------------------------------------------------------------------- */
+  /* Modal                                                                  */
+  /* ---------------------------------------------------------------------- */
 
-        <div className="sticky top-0 backdrop-blur-2xl bg-slate-900/80 border-b border-white/[0.06] px-6 py-4 flex items-center justify-between">
+  return (
+    <div
+      className="fixed inset-0 z-[100] flex items-end justify-center bg-[#302719]/45 p-0 backdrop-blur-[3px] sm:items-center sm:p-4 md:pl-72"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="booking-details-title"
+        className="flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-3xl border border-[#E6DDCA] bg-[#FFFEFB] shadow-[0_20px_60px_rgba(48,39,25,0.2)] sm:rounded-3xl"
+      >
+        {/* Modal header */}
+
+        <div className="flex shrink-0 items-center justify-between border-b border-[#EDE5D5] bg-[#FFFEFB] px-5 py-4 sm:px-6">
           <div className="min-w-0">
-            <h2 className="text-base font-semibold text-white truncate">Booking details</h2>
-            <p className="text-xs text-white/40 mt-0.5">
-              {formatTime(booking.time)} · {booking.duration} min
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#9A6426]">
+              Appointment information
+            </p>
+
+            <h2
+              id="booking-details-title"
+              className="mt-1 text-lg font-bold text-[#302719]"
+            >
+              Booking details
+            </h2>
+
+            <p className="mt-0.5 text-xs text-[#81745F]">
+              {formatTime(booking.time)} · {booking.duration} minutes
             </p>
           </div>
-          <button onClick={onClose} className="p-2 rounded-lg hover:bg-white/10 transition-all" aria-label="Close">
-            <XMarkIcon className="h-5 w-5 text-white/60" />
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl border border-[#E6DDCA] p-2 text-[#74664F] transition hover:bg-[#FDF8EF] hover:text-[#302719]"
+            aria-label="Close booking details"
+          >
+            <XMarkIcon className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="p-6 space-y-4">
-          <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full border text-xs font-medium ${meta.bg} ${meta.text} ${meta.border}`}>
-            <meta.icon className="h-3.5 w-3.5" />{meta.label}
+        {/* Scrollable content */}
+
+        <div className="custom-scrollbar flex-1 space-y-4 overflow-y-auto p-5 sm:p-6">
+          {/* Status */}
+
+          <div
+            className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold ${meta.bg} ${meta.text} ${meta.border}`}
+          >
+            <StatusIcon className="h-3.5 w-3.5" />
+            {meta.label}
           </div>
 
-          <div className="bg-white/5 rounded-xl p-4">
-            <h3 className="text-[11px] uppercase tracking-wider text-white/40 font-semibold mb-3">Client</h3>
-            <div className="space-y-2">
-              <InfoRow icon={UserIcon} value={booking.clientName} />
-              <InfoRow icon={EnvelopeIcon} value={booking.clientEmail} />
-              <InfoRow icon={PhoneIcon} value={booking.clientPhone} />
-            </div>
-          </div>
+          {/* Client information */}
 
-          <div className="bg-white/5 rounded-xl p-4">
-            <h3 className="text-[11px] uppercase tracking-wider text-white/40 font-semibold mb-3">Service</h3>
-            <div className="space-y-2">
-              <InfoRow icon={ScissorsIcon} value={booking.serviceName} />
-              <InfoRow icon={CalendarIcon} value={formatLongDate(booking.date)} />
-              <InfoRow icon={ClockIcon} value={`${formatTime(booking.time)} · ${booking.duration} min`} />
-              <InfoRow icon={CurrencyPoundIcon} value={formatCurrency(booking.amount)} accent />
+          <DetailSection title="Client information">
+            <div className="space-y-3">
+              <InfoRow
+                icon={UserIcon}
+                value={booking.clientName || "Not provided"}
+              />
+
+              <InfoRow
+                icon={EnvelopeIcon}
+                value={booking.clientEmail || "Not provided"}
+              />
+
+              <InfoRow
+                icon={PhoneIcon}
+                value={booking.clientPhone || "Not provided"}
+              />
             </div>
-          </div>
+          </DetailSection>
+
+          {/* Service information */}
+
+          <DetailSection title="Appointment details">
+            <div className="space-y-3">
+              <InfoRow
+                icon={ScissorsIcon}
+                value={booking.serviceName || "Not specified"}
+              />
+
+              <InfoRow
+                icon={CalendarIcon}
+                value={formatLongDate(booking.date)}
+              />
+
+              <InfoRow
+                icon={ClockIcon}
+                value={`${formatTime(booking.time)} · ${booking.duration} minutes`}
+              />
+
+              <InfoRow
+                icon={CurrencyPoundIcon}
+                value={formatCurrency(booking.amount)}
+                accent
+              />
+            </div>
+          </DetailSection>
+
+          {/* Payment information */}
+
+          {booking.paymentStatus && (
+            <DetailSection title="Payment">
+              <p className="text-sm font-medium text-[#74664F]">
+                {booking.paymentStatus}
+              </p>
+            </DetailSection>
+          )}
+
+          {/* Notes */}
 
           {booking.notes && (
-            <div className="bg-white/5 rounded-xl p-4">
-              <h3 className="text-[11px] uppercase tracking-wider text-white/40 font-semibold mb-2">Notes</h3>
-              <p className="text-white/70 text-sm leading-relaxed">{booking.notes}</p>
-            </div>
-          )}
-
-          {booking.referenceImages && booking.referenceImages.length > 0 && (
-            <div className="bg-white/5 rounded-xl p-4">
-              <h3 className="text-[11px] uppercase tracking-wider text-white/40 font-semibold mb-3 flex items-center gap-1.5">
-                <PhotoIcon className="h-3.5 w-3.5" />
-                Reference photos ({booking.referenceImages.length})
-              </h3>
-              <div className="grid grid-cols-3 gap-2">
-                {booking.referenceImages.map((filename, i) => {
-                  const url = resolveBookingImageUrl(booking.id, filename);
-                  return (
-                    <a
-                      key={i}
-                      href={url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="group relative aspect-square rounded-lg overflow-hidden border border-white/10 hover:border-cyan-400/40 transition-all"
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={url}
-                        alt={`Reference ${i + 1}`}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                      />
-                      <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center">
-                        <EyeIcon className="h-5 w-5 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
-                      </div>
-                    </a>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* OTP section — appears after the salon requests a code */}
-          {otpRequested && (
-            <div className="bg-cyan-500/5 border border-cyan-400/30 rounded-xl p-4">
-              <h3 className="text-[11px] uppercase tracking-wider text-cyan-300 font-semibold mb-2 flex items-center gap-1.5">
-                <KeyIcon className="h-3.5 w-3.5" />
-                Enter completion code
-              </h3>
-              <p className="text-xs text-white/60 mb-3 leading-relaxed">
-                A 6-digit code was sent to <span className="text-white/80">{booking.clientEmail}</span>.
-                Ask the customer for the code and enter it below.
+            <DetailSection title="Customer notes">
+              <p className="whitespace-pre-wrap text-sm leading-relaxed text-[#74664F]">
+                {booking.notes}
               </p>
-              <div className="flex gap-2">
+            </DetailSection>
+          )}
+
+          {/* Reference images */}
+
+          {booking.referenceImages &&
+            booking.referenceImages.length > 0 && (
+              <DetailSection
+                title={`Reference photos (${booking.referenceImages.length})`}
+              >
+                <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                  {booking.referenceImages.map((filename, index) => {
+                    const url = resolveBookingImageUrl(
+                      booking.id,
+                      filename
+                    );
+
+                    return (
+                      <a
+                        key={`${filename}-${index}`}
+                        href={url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="group relative aspect-square overflow-hidden rounded-xl border border-[#E6DDCA] bg-[#F4F0E8] transition hover:border-[#B98A4B]"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={url}
+                          alt={`Booking reference ${index + 1}`}
+                          className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                        />
+
+                        <div className="absolute inset-0 flex items-center justify-center bg-[#302719]/0 transition group-hover:bg-[#302719]/20">
+                          <EyeIcon className="h-5 w-5 text-white opacity-0 transition group-hover:opacity-100" />
+                        </div>
+                      </a>
+                    );
+                  })}
+                </div>
+              </DetailSection>
+            )}
+
+          {/* OTP verification */}
+
+          {otpRequested && (
+            <div className="rounded-2xl border border-[#E8D9BC] bg-[#FDF8EF] p-4">
+              <div className="flex items-center gap-2">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#F4E8D1] text-[#9A6426]">
+                  <KeyIcon className="h-4 w-4" />
+                </div>
+
+                <div>
+                  <h3 className="text-sm font-semibold text-[#80521F]">
+                    Verify appointment completion
+                  </h3>
+
+                  <p className="text-[11px] text-[#81745F]">
+                    Customer verification required
+                  </p>
+                </div>
+              </div>
+
+              <p className="mt-3 text-xs leading-relaxed text-[#74664F]">
+                A 6-digit code was sent to{" "}
+                <span className="font-semibold text-[#302719]">
+                  {booking.clientEmail}
+                </span>
+                . Ask the customer for the code and enter it below.
+              </p>
+
+              <div className="mt-3 flex gap-2">
                 <input
                   type="text"
                   inputMode="numeric"
+                  autoComplete="one-time-code"
                   maxLength={6}
                   value={otp}
-                  onChange={(e) => {
-                    setOtp(e.target.value.replace(/\D/g, ''));
+                  onChange={(event) => {
+                    setOtp(
+                      event.target.value.replace(/\D/g, "").slice(0, 6)
+                    );
                     setOtpError(null);
                   }}
                   placeholder="000000"
-                  className="flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-center font-mono text-lg tracking-[0.4em] text-white placeholder-white/20 focus:outline-none focus:border-cyan-400/50"
+                  aria-label="Six-digit completion code"
+                  className="min-w-0 flex-1 rounded-xl border border-[#E6DDCA] bg-white px-3 py-2.5 text-center font-mono text-lg tracking-[0.4em] text-[#302719] outline-none transition placeholder:text-[#C2B69F] focus:border-[#B98A4B] focus:ring-2 focus:ring-[#D6B77D]/25"
                 />
+
                 <button
+                  type="button"
                   onClick={handleVerifyCode}
                   disabled={otp.length !== 6 || otpLoading}
-                  className="px-4 py-2.5 bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/30 text-emerald-300 rounded-xl text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+                  className={primaryButtonClass}
                 >
-                  {otpLoading ? 'Verifying…' : 'Verify'}
+                  {otpLoading ? "Verifying..." : "Verify"}
                 </button>
               </div>
+
               {otpError && (
-                <p className="mt-2 text-xs text-red-400">{otpError}</p>
+                <p className="mt-2 text-xs font-medium text-[#A34E43]">
+                  {otpError}
+                </p>
               )}
             </div>
           )}
 
-          {/* Request-level error (only shown if code request failed and OTP section isn't visible) */}
           {!otpRequested && otpError && (
-            <p className="text-xs text-red-400">{otpError}</p>
+            <div className="rounded-xl border border-[#EBD2CC] bg-[#FBF0ED] px-3 py-2.5">
+              <p className="text-xs font-medium text-[#A34E43]">
+                {otpError}
+              </p>
+            </div>
           )}
         </div>
 
-        <div className="sticky bottom-0 backdrop-blur-2xl bg-slate-900/80 border-t border-white/[0.06] px-6 py-4 flex flex-wrap gap-2">
-          <button onClick={onClose} className="flex-1 min-w-[120px] bg-white/5 hover:bg-white/10 border border-white/10 py-2.5 rounded-xl text-sm font-medium transition-all">
+        {/* Modal footer */}
+
+        <div className="flex shrink-0 flex-wrap gap-2 border-t border-[#EDE5D5] bg-[#FFFEFB] px-5 py-4 sm:px-6">
+          <button
+            type="button"
+            onClick={onClose}
+            className={`${secondaryButtonClass} flex-1`}
+          >
             Close
           </button>
 
-          {booking.status === 'pending' && (
-            <>
-              <button onClick={() => { onStatusChange(booking.id, 'confirmed'); onClose(); }} className="flex-1 min-w-[120px] bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 py-2.5 rounded-xl text-sm font-medium transition-all">
-                Confirm booking
-              </button>
-              <button onClick={() => { onStatusChange(booking.id, 'cancelled'); onClose(); }} className="flex-1 min-w-[120px] bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-300 py-2.5 rounded-xl text-sm font-medium transition-all">
-                Cancel
-              </button>
-            </>
-          )}
-
-          {booking.status === 'confirmed' && !otpRequested && (
+          {booking.status === "pending" && (
             <>
               <button
-                onClick={handleRequestCode}
-                disabled={requestLoading}
-                className="flex-1 min-w-[120px] bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 py-2.5 rounded-xl text-sm font-medium transition-all inline-flex items-center justify-center gap-2 disabled:opacity-50"
+                type="button"
+                onClick={() => {
+                  onStatusChange(booking.id, "confirmed");
+                  onClose();
+                }}
+                className="flex-1 rounded-xl border border-[#DCE8D8] bg-[#EEF4EC] px-3 py-2.5 text-sm font-semibold text-[#54765B] transition hover:bg-[#E4EEE1]"
               >
-                <KeyIcon className="h-4 w-4" />
-                {requestLoading ? 'Sending code…' : 'Complete with code'}
+                Confirm booking
               </button>
-              <button onClick={() => { onStatusChange(booking.id, 'cancelled'); onClose(); }} className="flex-1 min-w-[120px] bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-300 py-2.5 rounded-xl text-sm font-medium transition-all">
+
+              <button
+                type="button"
+                onClick={() => {
+                  onStatusChange(booking.id, "cancelled");
+                  onClose();
+                }}
+                className="flex-1 rounded-xl border border-[#EBD2CC] bg-[#FBF0ED] px-3 py-2.5 text-sm font-semibold text-[#A34E43] transition hover:bg-[#F7E7E2]"
+              >
                 Cancel
               </button>
             </>
           )}
 
-          {(booking.status === 'completed' || booking.status === 'no-show') && (
-            <button onClick={() => { onStatusChange(booking.id, 'confirmed'); onClose(); }} className="flex-1 min-w-[120px] bg-white/5 hover:bg-white/10 border border-white/10 text-white/70 py-2.5 rounded-xl text-sm font-medium transition-all">
-              Reopen
+          {booking.status === "confirmed" && !otpRequested && (
+            <>
+              <button
+                type="button"
+                onClick={handleRequestCode}
+                disabled={requestLoading}
+                className={`${primaryButtonClass} flex-1`}
+              >
+                <KeyIcon className="h-4 w-4" />
+
+                {requestLoading ? "Sending code..." : "Complete with code"}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onStatusChange(booking.id, "cancelled");
+                  onClose();
+                }}
+                className="flex-1 rounded-xl border border-[#EBD2CC] bg-[#FBF0ED] px-3 py-2.5 text-sm font-semibold text-[#A34E43] transition hover:bg-[#F7E7E2]"
+              >
+                Cancel
+              </button>
+            </>
+          )}
+
+          {(booking.status === "completed" ||
+            booking.status === "no-show") && (
+            <button
+              type="button"
+              onClick={() => {
+                onStatusChange(booking.id, "confirmed");
+                onClose();
+              }}
+              className={`${secondaryButtonClass} flex-1`}
+            >
+              <ArrowPathIcon className="h-4 w-4" />
+              Reopen booking
             </button>
           )}
         </div>
@@ -937,11 +1627,58 @@ function BookingDetailsModal({
   );
 }
 
-function InfoRow({ icon: Icon, value, accent }: { icon: any; value: string; accent?: boolean }) {
+/* -------------------------------------------------------------------------- */
+/* Modal section                                                              */
+/* -------------------------------------------------------------------------- */
+
+function DetailSection({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
   return (
-    <div className="flex items-center gap-2.5">
-      <Icon className={`h-4 w-4 flex-shrink-0 ${accent ? 'text-cyan-400' : 'text-white/40'}`} />
-      <span className={`text-sm truncate ${accent ? 'text-cyan-300 font-medium' : 'text-white/80'}`}>{value}</span>
+    <section className="rounded-2xl border border-[#E6DDCA] bg-[#FDFBF6] p-4">
+      <h3 className="mb-3 text-[10px] font-bold uppercase tracking-[0.13em] text-[#9A6426]">
+        {title}
+      </h3>
+
+      {children}
+    </section>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Modal information row                                                      */
+/* -------------------------------------------------------------------------- */
+
+function InfoRow({
+  icon: Icon,
+  value,
+  accent,
+}: {
+  icon: IconComponent;
+  value: string;
+  accent?: boolean;
+}) {
+  return (
+    <div className="flex min-w-0 items-center gap-2.5">
+      <Icon
+        className={`h-4 w-4 shrink-0 ${
+          accent ? "text-[#9A6426]" : "text-[#A0927C]"
+        }`}
+      />
+
+      <span
+        className={`min-w-0 truncate text-sm ${
+          accent
+            ? "font-semibold text-[#80521F]"
+            : "text-[#74664F]"
+        }`}
+      >
+        {value}
+      </span>
     </div>
   );
 }

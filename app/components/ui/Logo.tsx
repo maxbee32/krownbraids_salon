@@ -1,8 +1,9 @@
 // components/ui/Logo.tsx
 import Link from "next/link";
+import Image from "next/image";
 
 export function Logo({
-  href = "/dashboard",
+  href = "/dashboard", // or "/" depending on context, but keeping user's default
   className = "",
 }: {
   href?: string;
@@ -11,12 +12,16 @@ export function Logo({
   return (
     <Link
       href={href}
-      className={`text-lg font-bold tracking-tight text-white ${className}`}
+      className={`inline-block ${className}`} // inline-block helps with layout
     >
-      KROWN
-      <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-400">
-        BRAIDS
-      </span>
+      <Image
+        src="/assets/img/Krownbraids Crowned Beauty Logo.png"
+        alt="KrownBraids Logo"
+        width={180}
+        height={60}
+        className="object-contain w-auto h-10 md:h-12"
+        priority
+      />
     </Link>
   );
 }

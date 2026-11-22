@@ -1,5 +1,6 @@
-// app/dashboard/settings/page.tsx
+
 "use client";
+
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -15,11 +16,38 @@ import {
   CameraIcon,
   PhotoIcon,
   ShieldCheckIcon,
+  ClockIcon,
+  MapPinIcon,
+  EnvelopeIcon,
+  PhoneIcon,
+  GlobeAltIcon,
+  BuildingStorefrontIcon,
+  BellIcon,
+  KeyIcon,
+  ArrowUpRightIcon,
+  InformationCircleIcon,
+  CheckIcon,
 } from "@heroicons/react/24/outline";
 
 /* ------------------------------------------------------------------ */
-/*  Types                                                              */
+/* Types                                                              */
 /* ------------------------------------------------------------------ */
+
+interface OpeningDay {
+  open: string;
+  close: string;
+  closed: boolean;
+}
+
+interface OpeningHours {
+  monday: OpeningDay;
+  tuesday: OpeningDay;
+  wednesday: OpeningDay;
+  thursday: OpeningDay;
+  friday: OpeningDay;
+  saturday: OpeningDay;
+  sunday: OpeningDay;
+}
 
 interface SalonSettings {
   id: number;
@@ -35,15 +63,7 @@ interface SalonSettings {
   website: string;
   logoUrl: string;
   coverImageUrl: string;
-  openingHours: {
-    monday:    { open: string; close: string; closed: boolean };
-    tuesday:   { open: string; close: string; closed: boolean };
-    wednesday: { open: string; close: string; closed: boolean };
-    thursday:  { open: string; close: string; closed: boolean };
-    friday:    { open: string; close: string; closed: boolean };
-    saturday:  { open: string; close: string; closed: boolean };
-    sunday:    { open: string; close: string; closed: boolean };
-  };
+  openingHours: OpeningHours;
   timezone: string;
   currency: string;
   cancellationPolicy: string;
@@ -56,7 +76,6 @@ interface SalonSettings {
     marketingEmails?: boolean;
     reviewNotifications?: boolean;
   };
-  // Plan limits (read-only, populated by backend enrichWithSubscription)
   maxServices?: number | null;
   maxBookingsPerMonth?: number | null;
   subscriptionLevel?: string;
@@ -73,38 +92,73 @@ interface NotificationSettings {
   reviewNotifications: boolean;
 }
 
+type TabId =
+  | "profile"
+  | "hours"
+  | "notifications"
+  | "security"
+  | "billing";
+
 /* ------------------------------------------------------------------ */
-/*  Shared input styles                                                */
+/* Shared styles                                                      */
 /* ------------------------------------------------------------------ */
 
 const inputClass =
-  "w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white text-sm placeholder-white/30 focus:outline-none focus:border-cyan-400/50 focus:ring-2 focus:ring-cyan-400/20 transition-all disabled:opacity-60 disabled:cursor-not-allowed";
-const selectClass = `${inputClass} [color-scheme:dark]`;
-const labelClass = "block text-white/60 text-sm font-medium mb-1";
+  "w-full rounded-xl border border-[#EAE4DB] bg-[#FFFEFC] px-4 py-3 text-sm text-[#493D35] placeholder:text-[#B5AAA0] outline-none transition-all focus:border-[#B58A56] focus:ring-4 focus:ring-[#B58A56]/10 disabled:cursor-not-allowed disabled:bg-[#F5F1EB] disabled:text-[#81766D]";
+
+const labelClass =
+  "mb-1.5 block text-sm font-semibold text-[#66584E]";
+
 const cardClass =
-  "relative backdrop-blur-2xl bg-white/5 rounded-2xl border border-white/10 p-6 overflow-hidden";
+  "rounded-2xl border border-[#EAE4DB] bg-white p-5 shadow-[0_3px_14px_rgba(75,55,35,0.035)] sm:p-6";
+
+const primaryButtonClass =
+  "inline-flex items-center justify-center gap-2 rounded-xl bg-[#987044] px-5 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:bg-[#805D37] hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60";
+
+const secondaryButtonClass =
+  "inline-flex items-center justify-center gap-2 rounded-xl border border-[#E8E0D6] bg-white px-4 py-2.5 text-sm font-semibold text-[#66584E] transition-colors hover:bg-[#F9F6F1] disabled:opacity-60";
+
+const days: { id: keyof OpeningHours; label: string }[] = [
+  { id: "monday", label: "Monday" },
+  { id: "tuesday", label: "Tuesday" },
+  { id: "wednesday", label: "Wednesday" },
+  { id: "thursday", label: "Thursday" },
+  { id: "friday", label: "Friday" },
+  { id: "saturday", label: "Saturday" },
+  { id: "sunday", label: "Sunday" },
+];
+
+const defaultHours: OpeningHours = {
+  monday: { open: "09:00", close: "18:00", closed: false },
+  tuesday: { open: "09:00", close: "18:00", closed: false },
+  wednesday: { open: "09:00", close: "18:00", closed: false },
+  thursday: { open: "09:00", close: "18:00", closed: false },
+  friday: { open: "09:00", close: "18:00", closed: false },
+  saturday: { open: "10:00", close: "17:00", closed: false },
+  sunday: { open: "10:00", close: "16:00", closed: true },
+};
 
 /* ------------------------------------------------------------------ */
-/*  Page                                                               */
+/* Page                                                               */
 /* ------------------------------------------------------------------ */
 
 export default function SettingsPage() {
   const router = useRouter();
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
+
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const [salon, setSalon] = useState<SalonSettings | null>(null);
-  const [activeTab, setActiveTab] = useState<
-    "profile" | "hours" | "notifications" | "security" | "billing"
-  >("profile");
 
-  /* ---------- Edit gates ---------- */
+  const [salon, setSalon] = useState<SalonSettings | null>(null);
+
+  const [activeTab, setActiveTab] = useState<TabId>("profile");
+
   const [editingProfile, setEditingProfile] = useState(false);
   const [editingBilling, setEditingBilling] = useState(false);
 
-  /* ---------- Image upload refs ---------- */
   const logoInputRef = useRef<HTMLInputElement>(null);
   const coverInputRef = useRef<HTMLInputElement>(null);
 
@@ -122,28 +176,23 @@ export default function SettingsPage() {
     logoUrl: "",
     coverImageUrl: "",
   });
+
   const [profileBackup, setProfileBackup] = useState(profileForm);
 
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
   const [coverPreview, setCoverPreview] = useState<string | null>(null);
 
-  const [hoursForm, setHoursForm] = useState({
-    monday:    { open: "09:00", close: "18:00", closed: false },
-    tuesday:   { open: "09:00", close: "18:00", closed: false },
-    wednesday: { open: "09:00", close: "18:00", closed: false },
-    thursday:  { open: "09:00", close: "18:00", closed: false },
-    friday:    { open: "09:00", close: "18:00", closed: false },
-    saturday:  { open: "10:00", close: "17:00", closed: false },
-    sunday:    { open: "10:00", close: "16:00", closed: true },
-  });
+  const [hoursForm, setHoursForm] =
+    useState<OpeningHours>(defaultHours);
 
-  const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>({
-    emailNotifications: true,
-    bookingReminders: true,
-    bookingConfirmations: true,
-    marketingEmails: false,
-    reviewNotifications: true,
-  });
+  const [notificationSettings, setNotificationSettings] =
+    useState<NotificationSettings>({
+      emailNotifications: true,
+      bookingReminders: true,
+      bookingConfirmations: true,
+      marketingEmails: false,
+      reviewNotifications: true,
+    });
 
   const [securityForm, setSecurityForm] = useState({
     currentPassword: "",
@@ -151,24 +200,37 @@ export default function SettingsPage() {
     confirmPassword: "",
   });
 
-  /* 🔑 Business form — only editable fields. Plan limits are read-only. */
   const [billingForm, setBillingForm] = useState({
     timezone: "Europe/London",
     cancellationPolicy: "24 hours notice required for full refund",
     termsAndConditions: "",
     privacyPolicy: "",
   });
+
   const [billingBackup, setBillingBackup] = useState(billingForm);
 
-  /* ---------- Helpers ---------- */
+  /* ---------------------------------------------------------------- */
+  /* Helpers                                                          */
+  /* ---------------------------------------------------------------- */
 
-  const rewriteSalonImageUrl = (url: string | null | undefined): string | null => {
+  const rewriteSalonImageUrl = (
+    url: string | null | undefined
+  ): string | null => {
     if (!url) return null;
-    if (url.startsWith("/api/uploads/salon/")) return url;
-    if (url.startsWith("data:")) return url;
+
+    if (
+      url.startsWith("/api/uploads/salon/") ||
+      url.startsWith("data:") ||
+      url.startsWith("blob:")
+    ) {
+      return url;
+    }
 
     const match = url.match(/\/salons\/images\/(.+)$/);
-    if (match) return `/api/uploads/salon/${match[1]}`;
+
+    if (match) {
+      return `/api/uploads/salon/${match[1]}`;
+    }
 
     if (url.startsWith("/") && !url.startsWith("//")) {
       return `/api/uploads/salon${url}`;
@@ -177,7 +239,29 @@ export default function SettingsPage() {
     return url;
   };
 
-  /* ---------- Fetch ---------- */
+  const getInitials = (name: string) => {
+    return (
+      name
+        .trim()
+        .split(/\s+/)
+        .map((part) => part[0])
+        .join("")
+        .toUpperCase()
+        .slice(0, 2) || "S"
+    );
+  };
+
+  const flashSuccess = (message: string) => {
+    setSuccess(message);
+    window.setTimeout(() => setSuccess(null), 3500);
+  };
+
+  const getErrorMessage = (err: unknown, fallback: string) =>
+    err instanceof Error ? err.message : fallback;
+
+  /* ---------------------------------------------------------------- */
+  /* Fetch salon data                                                 */
+  /* ---------------------------------------------------------------- */
 
   useEffect(() => {
     fetchSalonData();
@@ -189,9 +273,14 @@ export default function SettingsPage() {
       setSuccess(null);
       setError(null);
       setSaving(false);
+      setUploadingImage(false);
     };
+
     window.addEventListener("session-expiring", handler);
-    return () => window.removeEventListener("session-expiring", handler);
+
+    return () => {
+      window.removeEventListener("session-expiring", handler);
+    };
   }, []);
 
   const fetchSalonData = async () => {
@@ -200,87 +289,120 @@ export default function SettingsPage() {
 
     try {
       const token = localStorage.getItem("adminToken");
+
       if (!token) {
         router.push("/login");
         return;
       }
 
-      const salonResponse = await fetch("/api/auth/business/salons/onboarding", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const salonResponse = await fetch(
+        "/api/auth/business/salons/onboarding",
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
 
-      if (!salonResponse.ok) throw new Error("Failed to fetch salon data");
+      if (!salonResponse.ok) {
+        throw new Error("Failed to fetch salon data");
+      }
 
       const salonData = await salonResponse.json();
       const salonId = salonData.salonId || salonData.id;
+
       if (!salonId) {
         router.push("/dashboard/setup");
         return;
       }
 
-      const detailsResponse = await fetch(`/api/auth/business/salons/${salonId}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
-      if (detailsResponse.ok) {
-        const details = await detailsResponse.json();
-        const salonDetails = details.data || details;
-        setSalon(salonDetails);
-
-        const nextProfile = {
-          name: salonDetails.name || "",
-          description: salonDetails.description || "",
-          address: salonDetails.address || "",
-          city: salonDetails.city || "",
-          state: salonDetails.state || "",
-          country: salonDetails.country || "United Kingdom",
-          postalCode: salonDetails.postalCode || "",
-          email: salonDetails.email || "",
-          phoneNumber: salonDetails.phoneNumber || "",
-          website: salonDetails.website || "",
-          logoUrl: salonDetails.logoUrl || "",
-          coverImageUrl: salonDetails.coverImageUrl || "",
-        };
-        setProfileForm(nextProfile);
-        setProfileBackup(nextProfile);
-
-        setLogoPreview(rewriteSalonImageUrl(salonDetails.logoUrl));
-        setCoverPreview(rewriteSalonImageUrl(salonDetails.coverImageUrl));
-
-        if (salonDetails.openingHours) {
-          setHoursForm(salonDetails.openingHours);
+      const detailsResponse = await fetch(
+        `/api/auth/business/salons/${salonId}`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
         }
+      );
 
-        if (salonDetails.notificationSettings) {
-          setNotificationSettings((prev) => ({
-            ...prev,
-            ...salonDetails.notificationSettings,
-          }));
-        }
-
-        const nextBilling = {
-          timezone: salonDetails.timezone || "Europe/London",
-          cancellationPolicy:
-            salonDetails.cancellationPolicy ||
-            "24 hours notice required for full refund",
-          termsAndConditions: salonDetails.termsAndConditions || "",
-          privacyPolicy: salonDetails.privacyPolicy || "",
-        };
-        setBillingForm(nextBilling);
-        setBillingBackup(nextBilling);
+      if (!detailsResponse.ok) {
+        throw new Error("Failed to load salon details");
       }
+
+      const details = await detailsResponse.json();
+      const salonDetails = details.data || details;
+
+      setSalon(salonDetails);
+
+      const nextProfile = {
+        name: salonDetails.name || "",
+        description: salonDetails.description || "",
+        address: salonDetails.address || "",
+        city: salonDetails.city || "",
+        state: salonDetails.state || "",
+        country: salonDetails.country || "United Kingdom",
+        postalCode: salonDetails.postalCode || "",
+        email: salonDetails.email || "",
+        phoneNumber: salonDetails.phoneNumber || "",
+        website: salonDetails.website || "",
+        logoUrl: salonDetails.logoUrl || "",
+        coverImageUrl: salonDetails.coverImageUrl || "",
+      };
+
+      setProfileForm(nextProfile);
+      setProfileBackup(nextProfile);
+
+      setLogoPreview(
+        rewriteSalonImageUrl(salonDetails.logoUrl)
+      );
+
+      setCoverPreview(
+        rewriteSalonImageUrl(salonDetails.coverImageUrl)
+      );
+
+      if (salonDetails.openingHours) {
+        setHoursForm({
+          ...defaultHours,
+          ...salonDetails.openingHours,
+        });
+      }
+
+      if (salonDetails.notificationSettings) {
+        setNotificationSettings((previous) => ({
+          ...previous,
+          ...salonDetails.notificationSettings,
+        }));
+      }
+
+      const nextBilling = {
+        timezone: salonDetails.timezone || "Europe/London",
+        cancellationPolicy:
+          salonDetails.cancellationPolicy ||
+          "24 hours notice required for full refund",
+        termsAndConditions: salonDetails.termsAndConditions || "",
+        privacyPolicy: salonDetails.privacyPolicy || "",
+      };
+
+      setBillingForm(nextBilling);
+      setBillingBackup(nextBilling);
     } catch (err) {
       console.error("Error fetching salon data:", err);
-      setError(err instanceof Error ? err.message : "Failed to load settings");
+      setError(getErrorMessage(err, "Failed to load settings"));
     } finally {
       setLoading(false);
     }
   };
 
-  /* ---------- Image handlers ---------- */
+  /* ---------------------------------------------------------------- */
+  /* Image uploads                                                    */
+  /* ---------------------------------------------------------------- */
 
-  const uploadSalonImage = async (file: File, kind: "logo" | "cover") => {
+  const uploadSalonImage = async (
+    file: File,
+    kind: "logo" | "cover"
+  ) => {
     const salonId = salon?.id;
+
     if (!salonId) {
       setError("Salon not loaded yet");
       return;
@@ -290,229 +412,348 @@ export default function SettingsPage() {
     setError(null);
 
     const localPreview = URL.createObjectURL(file);
-    if (kind === "logo") setLogoPreview(localPreview);
-    else setCoverPreview(localPreview);
+
+    if (kind === "logo") {
+      setLogoPreview(localPreview);
+    } else {
+      setCoverPreview(localPreview);
+    }
 
     try {
       const token = localStorage.getItem("adminToken");
-      if (!token) throw new Error("Not authenticated");
 
-      const fd = new FormData();
-      fd.append("file", file);
-
-      const res = await fetch(`/api/auth/business/salons/images/${salonId}`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
-        body: fd,
-      });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.message || "Upload failed");
+      if (!token) {
+        throw new Error("Not authenticated");
       }
 
-      const data = await res.json();
+      const formData = new FormData();
+      formData.append("file", file);
+
+      const response = await fetch(
+        `/api/auth/business/salons/images/${salonId}`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+          body: formData,
+        }
+      );
+
+      if (!response.ok) {
+        const responseError = await response
+          .json()
+          .catch(() => ({}));
+
+        throw new Error(
+          responseError.message || "Image upload failed"
+        );
+      }
+
+      const data = await response.json();
       const uploadedUrl = data.url as string;
-      const proxiedUrl = rewriteSalonImageUrl(uploadedUrl) || uploadedUrl;
+      const proxiedUrl =
+        rewriteSalonImageUrl(uploadedUrl) || uploadedUrl;
 
       if (kind === "logo") {
         setLogoPreview(proxiedUrl);
-        setProfileForm((prev) => ({ ...prev, logoUrl: uploadedUrl }));
+        setProfileForm((previous) => ({
+          ...previous,
+          logoUrl: uploadedUrl,
+        }));
       } else {
         setCoverPreview(proxiedUrl);
-        setProfileForm((prev) => ({ ...prev, coverImageUrl: uploadedUrl }));
+        setProfileForm((previous) => ({
+          ...previous,
+          coverImageUrl: uploadedUrl,
+        }));
       }
+
+      flashSuccess(
+        kind === "logo" ? "Salon logo uploaded." : "Cover image uploaded."
+      );
     } catch (err) {
-      if (kind === "logo") setLogoPreview(profileForm.logoUrl ? rewriteSalonImageUrl(profileForm.logoUrl) : null);
-      else setCoverPreview(profileForm.coverImageUrl ? rewriteSalonImageUrl(profileForm.coverImageUrl) : null);
-      setError(err instanceof Error ? err.message : "Upload failed");
+      if (kind === "logo") {
+        setLogoPreview(
+          profileForm.logoUrl
+            ? rewriteSalonImageUrl(profileForm.logoUrl)
+            : null
+        );
+      } else {
+        setCoverPreview(
+          profileForm.coverImageUrl
+            ? rewriteSalonImageUrl(profileForm.coverImageUrl)
+            : null
+        );
+      }
+
+      setError(getErrorMessage(err, "Image upload failed"));
     } finally {
       URL.revokeObjectURL(localPreview);
       setUploadingImage(false);
     }
   };
 
-  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const handleLogoUpload = async (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = event.target.files?.[0];
+
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
       setError("Please select an image file");
+      event.target.value = "";
       return;
     }
 
     if (file.size > 5 * 1024 * 1024) {
-      setError("Image must be less than 5MB");
+      setError("Logo image must be less than 5MB");
+      event.target.value = "";
       return;
     }
 
     await uploadSalonImage(file, "logo");
+    event.target.value = "";
   };
 
-  const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const handleCoverUpload = async (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = event.target.files?.[0];
+
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
       setError("Please select an image file");
+      event.target.value = "";
       return;
     }
 
     if (file.size > 10 * 1024 * 1024) {
       setError("Cover image must be less than 10MB");
+      event.target.value = "";
       return;
     }
 
     await uploadSalonImage(file, "cover");
+    event.target.value = "";
   };
 
   const removeLogo = () => {
     setLogoPreview(null);
-    setProfileForm((prev) => ({ ...prev, logoUrl: "" }));
-    if (logoInputRef.current) logoInputRef.current.value = "";
+    setProfileForm((previous) => ({
+      ...previous,
+      logoUrl: "",
+    }));
+
+    if (logoInputRef.current) {
+      logoInputRef.current.value = "";
+    }
   };
 
   const removeCover = () => {
     setCoverPreview(null);
-    setProfileForm((prev) => ({ ...prev, coverImageUrl: "" }));
-    if (coverInputRef.current) coverInputRef.current.value = "";
+    setProfileForm((previous) => ({
+      ...previous,
+      coverImageUrl: "",
+    }));
+
+    if (coverInputRef.current) {
+      coverInputRef.current.value = "";
+    }
   };
 
-  const getInitials = (name: string) => {
-    return name
-      .split(" ")
-      .map((n) => n[0])
-      .join("")
-      .toUpperCase()
-      .slice(0, 2);
-  };
+  /* ---------------------------------------------------------------- */
+  /* Save profile                                                     */
+  /* ---------------------------------------------------------------- */
 
-  /* ---------- Save handlers ---------- */
+  const handleProfileSubmit = async (
+    event: React.FormEvent<HTMLFormElement>
+  ) => {
+    event.preventDefault();
 
-  const flashSuccess = (msg: string) => {
-    setSuccess(msg);
-    setTimeout(() => setSuccess(null), 3000);
-  };
-
-  const handleProfileSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
     setSaving(true);
     setError(null);
 
     try {
       const token = localStorage.getItem("adminToken");
+
       if (!token) throw new Error("Not authenticated");
       if (!salon?.id) throw new Error("Salon not loaded");
 
-      const res = await fetch(`/api/auth/business/salons/${salon.id}`, {
-        method: "PUT",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(profileForm),
-      });
+      const response = await fetch(
+        `/api/auth/business/salons/${salon.id}`,
+        {
+          method: "PUT",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(profileForm),
+        }
+      );
 
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.message || "Failed to update profile");
+      if (!response.ok) {
+        const responseError = await response
+          .json()
+          .catch(() => ({}));
+
+        throw new Error(
+          responseError.message || "Failed to update profile"
+        );
       }
 
-      flashSuccess("Profile updated.");
       setProfileBackup(profileForm);
       setEditingProfile(false);
+      flashSuccess("Salon profile updated successfully.");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update profile");
+      setError(getErrorMessage(err, "Failed to update profile"));
     } finally {
       setSaving(false);
     }
   };
 
-  const handleHoursSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  /* ---------------------------------------------------------------- */
+  /* Save opening hours                                               */
+  /* ---------------------------------------------------------------- */
+
+  const handleHoursSubmit = async (
+    event: React.FormEvent<HTMLFormElement>
+  ) => {
+    event.preventDefault();
+
     setSaving(true);
     setError(null);
+
     try {
       const token = localStorage.getItem("adminToken");
+
       if (!token) throw new Error("Not authenticated");
       if (!salon?.id) throw new Error("Salon not loaded");
 
-      const res = await fetch(`/api/auth/business/salons/${salon.id}`, {
-        method: "PUT",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ openingHours: hoursForm }),
-      });
+      const response = await fetch(
+        `/api/auth/business/salons/${salon.id}`,
+        {
+          method: "PUT",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            openingHours: hoursForm,
+          }),
+        }
+      );
 
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.message || "Failed to update opening hours");
+      if (!response.ok) {
+        const responseError = await response
+          .json()
+          .catch(() => ({}));
+
+        throw new Error(
+          responseError.message || "Failed to update opening hours"
+        );
       }
 
-      flashSuccess("Opening hours updated.");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update opening hours");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleNotificationSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    setError(null);
-    try {
-      const token = localStorage.getItem("adminToken");
-      if (!token) throw new Error("Not authenticated");
-      if (!salon?.id) throw new Error("Salon not loaded");
-
-      const res = await fetch(`/api/auth/business/salons/${salon.id}`, {
-        method: "PUT",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ notificationSettings }),
-      });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.message || "Failed to update notification settings");
-      }
-
-      flashSuccess("Notification settings updated.");
+      flashSuccess("Opening hours updated successfully.");
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Failed to update notification settings"
+        getErrorMessage(err, "Failed to update opening hours")
       );
     } finally {
       setSaving(false);
     }
   };
 
-  const handleSecuritySubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  /* ---------------------------------------------------------------- */
+  /* Save notifications                                               */
+  /* ---------------------------------------------------------------- */
+
+  const handleNotificationSubmit = async (
+    event: React.FormEvent<HTMLFormElement>
+  ) => {
+    event.preventDefault();
+
     setSaving(true);
     setError(null);
 
-    if (securityForm.newPassword !== securityForm.confirmPassword) {
-      setError("Passwords do not match");
+    try {
+      const token = localStorage.getItem("adminToken");
+
+      if (!token) throw new Error("Not authenticated");
+      if (!salon?.id) throw new Error("Salon not loaded");
+
+      const response = await fetch(
+        `/api/auth/business/salons/${salon.id}`,
+        {
+          method: "PUT",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            notificationSettings,
+          }),
+        }
+      );
+
+      if (!response.ok) {
+        const responseError = await response
+          .json()
+          .catch(() => ({}));
+
+        throw new Error(
+          responseError.message ||
+            "Failed to update notification settings"
+        );
+      }
+
+      flashSuccess("Notification preferences updated.");
+    } catch (err) {
+      setError(
+        getErrorMessage(
+          err,
+          "Failed to update notification settings"
+        )
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  /* ---------------------------------------------------------------- */
+  /* Change password                                                  */
+  /* ---------------------------------------------------------------- */
+
+  const handleSecuritySubmit = async (
+    event: React.FormEvent<HTMLFormElement>
+  ) => {
+    event.preventDefault();
+
+    setSaving(true);
+    setError(null);
+
+    if (
+      securityForm.newPassword !== securityForm.confirmPassword
+    ) {
+      setError("Your new passwords do not match.");
       setSaving(false);
       return;
     }
+
     if (securityForm.newPassword.length < 8) {
-      setError("Password must be at least 8 characters");
+      setError("Your new password must be at least 8 characters.");
       setSaving(false);
       return;
     }
 
     try {
       const token = localStorage.getItem("adminToken");
+
       if (!token) throw new Error("Not authenticated");
 
-      const res = await fetch("/api/auth/change-password", {
+      const response = await fetch("/api/auth/change-password", {
         method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,
@@ -524,241 +765,485 @@ export default function SettingsPage() {
         }),
       });
 
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.message || "Failed to change password");
+      if (!response.ok) {
+        const responseError = await response
+          .json()
+          .catch(() => ({}));
+
+        throw new Error(
+          responseError.message || "Failed to change password"
+        );
       }
 
-      setSecurityForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
-      flashSuccess("Password changed.");
+      setSecurityForm({
+        currentPassword: "",
+        newPassword: "",
+        confirmPassword: "",
+      });
+
+      flashSuccess("Your password has been changed.");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to change password");
+      setError(getErrorMessage(err, "Failed to change password"));
     } finally {
       setSaving(false);
     }
   };
 
-  const handleBillingSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  /* ---------------------------------------------------------------- */
+  /* Save business settings                                           */
+  /* ---------------------------------------------------------------- */
+
+  const handleBillingSubmit = async (
+    event: React.FormEvent<HTMLFormElement>
+  ) => {
+    event.preventDefault();
+
     setSaving(true);
     setError(null);
+
     try {
       const token = localStorage.getItem("adminToken");
+
       if (!token) throw new Error("Not authenticated");
       if (!salon?.id) throw new Error("Salon not loaded");
 
-      // Currency is forced to GBP — the user can't change it
       const payload = {
         ...billingForm,
         currency: "GBP",
       };
 
-      const res = await fetch(`/api/auth/business/salons/${salon.id}`, {
-        method: "PUT",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(payload),
-      });
+      const response = await fetch(
+        `/api/auth/business/salons/${salon.id}`,
+        {
+          method: "PUT",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(payload),
+        }
+      );
 
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.message || "Failed to update business settings");
+      if (!response.ok) {
+        const responseError = await response
+          .json()
+          .catch(() => ({}));
+
+        throw new Error(
+          responseError.message ||
+            "Failed to update business settings"
+        );
       }
 
-      flashSuccess("Business settings updated.");
       setBillingBackup(billingForm);
       setEditingBilling(false);
+      flashSuccess("Business settings updated successfully.");
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Failed to update business settings"
+        getErrorMessage(err, "Failed to update business settings")
       );
     } finally {
       setSaving(false);
     }
   };
 
-  /* ---------- Misc ---------- */
+  /* ---------------------------------------------------------------- */
+  /* Tabs                                                             */
+  /* ---------------------------------------------------------------- */
 
-  const tabs = [
-    { id: "profile", label: "Profile", icon: IdentificationIcon },
-    { id: "hours", label: "Hours", icon: CalendarDaysIcon },
-    { id: "notifications", label: "Notifications", icon: MegaphoneIcon },
-    { id: "security", label: "Security", icon: LockClosedIcon },
-    { id: "billing", label: "Business", icon: AdjustmentsHorizontalIcon },
-  ] as const;
+  const tabs: {
+    id: TabId;
+    label: string;
+    description: string;
+    icon: React.ComponentType<React.SVGProps<SVGSVGElement>>;
+  }[] = [
+    {
+      id: "profile",
+      label: "Salon profile",
+      description: "Public business information",
+      icon: IdentificationIcon,
+    },
+    {
+      id: "hours",
+      label: "Opening hours",
+      description: "Your weekly availability",
+      icon: CalendarDaysIcon,
+    },
+    {
+      id: "notifications",
+      label: "Notifications",
+      description: "Manage your alerts",
+      icon: MegaphoneIcon,
+    },
+    {
+      id: "security",
+      label: "Security",
+      description: "Password and account access",
+      icon: LockClosedIcon,
+    },
+    {
+      id: "billing",
+      label: "Business settings",
+      description: "Policies and preferences",
+      icon: AdjustmentsHorizontalIcon,
+    },
+  ];
 
-  const dayNames: Record<string, string> = {
-    monday: "Monday",
-    tuesday: "Tuesday",
-    wednesday: "Wednesday",
-    thursday: "Thursday",
-    friday: "Friday",
-    saturday: "Saturday",
-    sunday: "Sunday",
-  };
+  const activeTabDetails = tabs.find(
+    (tab) => tab.id === activeTab
+  );
+
+  /* ---------------------------------------------------------------- */
+  /* Loading                                                          */
+  /* ---------------------------------------------------------------- */
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-24">
+      <div className="flex min-h-[420px] items-center justify-center">
         <div className="text-center">
-          <div className="h-12 w-12 animate-spin rounded-full border-4 border-purple-500/30 border-t-cyan-400 mx-auto" />
-          <p className="text-white/40 mt-4 text-sm">Loading settings</p>
+          <div className="mx-auto h-11 w-11 animate-spin rounded-full border-[3px] border-[#EDE5D9] border-t-[#987044]" />
+          <p className="mt-4 text-sm font-medium text-[#8C7E72]">
+            Preparing your salon settings...
+          </p>
         </div>
       </div>
     );
   }
 
+  /* ---------------------------------------------------------------- */
+  /* Render                                                           */
+  /* ---------------------------------------------------------------- */
+
   return (
-    <>
-      {/* Page header */}
-      <div className="mb-6">
-        <h1 className="text-2xl md:text-3xl font-bold bg-gradient-to-r from-white to-white/80 bg-clip-text text-transparent">
-          Settings
-        </h1>
-        <p className="text-white/40 text-sm mt-1">
-          Manage your salon profile, opening hours, notifications and security.
-        </p>
+    <div className="mx-auto w-full max-w-[1400px] space-y-6 pb-10">
+
+      {/* Page heading */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#A1835F]">
+            <AdjustmentsHorizontalIcon className="h-4 w-4" />
+            Workspace
+          </div>
+
+          <h1 className="text-2xl font-bold tracking-tight text-[#493D35] sm:text-3xl">
+            Settings
+          </h1>
+
+          <p className="mt-1.5 max-w-xl text-sm leading-6 text-[#8B7E73]">
+            Manage your salon profile, availability, notifications,
+            security and business preferences.
+          </p>
+        </div>
+
+        {salon && (
+          <div className="flex items-center gap-3 self-start rounded-2xl border border-[#EAE4DB] bg-white px-4 py-3 shadow-sm sm:self-auto">
+            <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl bg-[#F5EDE2] text-sm font-bold text-[#987044]">
+              {logoPreview ? (
+                <img
+                  src={logoPreview}
+                  alt="Salon logo"
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                getInitials(salon.name || "Salon")
+              )}
+            </div>
+
+            <div className="min-w-0">
+              <p className="max-w-[180px] truncate text-sm font-semibold text-[#493D35]">
+                {salon.name || "Your salon"}
+              </p>
+              <p className="text-xs text-[#9B8E82]">
+                Salon workspace
+              </p>
+            </div>
+            <CheckCircleIcon className="h-5 w-5 text-[#8A9B78]" />
+          </div>
+        )}
       </div>
 
-      {/* Success */}
+      {/* Success message */}
       {success && (
         <div
           role="status"
           aria-live="polite"
-          className="mb-4 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center gap-2"
+          className="flex items-center gap-3 rounded-xl border border-[#DCE8D5] bg-[#F2F7EF] px-4 py-3"
         >
-          <CheckCircleIcon className="h-5 w-5 text-emerald-400 flex-shrink-0" />
-          <p className="text-emerald-300 text-sm">{success}</p>
-        </div>
-      )}
-
-      {/* Error */}
-      {error && (
-        <div
-          role="alert"
-          className="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/20 flex items-center gap-2"
-        >
-          <ExclamationTriangleIcon className="h-5 w-5 text-red-400 flex-shrink-0" />
-          <p className="text-red-300 text-sm">{error}</p>
+          <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[#E2EDDC]">
+            <CheckIcon className="h-4 w-4 text-[#648054]" />
+          </div>
+          <p className="flex-1 text-sm font-medium text-[#5D754F]">
+            {success}
+          </p>
           <button
-            onClick={() => setError(null)}
-            className="ml-auto text-red-400/60 hover:text-red-400 flex-shrink-0"
+            type="button"
+            onClick={() => setSuccess(null)}
+            className="text-[#829477] transition-colors hover:text-[#526D43]"
+            aria-label="Dismiss success message"
           >
             <XMarkIcon className="h-5 w-5" />
           </button>
         </div>
       )}
 
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-1.5 mb-6">
-        {tabs.map((tab) => {
-          const Icon = tab.icon;
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={`px-4 py-2 rounded-xl text-sm font-medium transition-all flex items-center gap-2 border ${
-                active
-                  ? "bg-gradient-to-r from-cyan-500/20 to-purple-500/20 text-cyan-300 border-cyan-400/40"
-                  : "bg-white/5 text-white/60 hover:bg-white/10 border-white/10"
-              }`}
-            >
-              <Icon className="h-4 w-4" />
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
+      {/* Error message */}
+      {error && (
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-xl border border-[#F0D8D0] bg-[#FFF5F1] px-4 py-3"
+        >
+          <ExclamationTriangleIcon className="mt-0.5 h-5 w-5 flex-shrink-0 text-[#B96E59]" />
+          <p className="flex-1 text-sm text-[#9C5544]">{error}</p>
+          <button
+            type="button"
+            onClick={() => setError(null)}
+            className="text-[#B77B6C] hover:text-[#914B3C]"
+            aria-label="Dismiss error message"
+          >
+            <XMarkIcon className="h-5 w-5" />
+          </button>
+        </div>
+      )}
 
-      {/* ============ Profile ============ */}
-      {activeTab === "profile" && (
-        <form onSubmit={handleProfileSubmit} className="space-y-6">
-          {/* ---- Images card ---- */}
-          <div className={cardClass}>
-            <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-cyan-400/40 to-transparent" />
+      {/* Settings layout */}
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
 
-            <div className="flex items-start justify-between gap-4 mb-5">
-              <div>
-                <h2 className="text-base font-semibold text-white">
-                  Salon images
-                </h2>
-                <p className="text-white/40 text-sm mt-1">
-                  Upload a logo and cover image for your salon.
-                </p>
-              </div>
-              {!editingProfile ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setProfileBackup(profileForm);
-                    setEditingProfile(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white/5 hover:bg-white/10 border border-white/10 transition-colors flex-shrink-0"
-                >
-                  <PencilIcon className="h-3.5 w-3.5" />
-                  Edit
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setProfileForm(profileBackup);
-                    setLogoPreview(rewriteSalonImageUrl(profileBackup.logoUrl));
-                    setCoverPreview(rewriteSalonImageUrl(profileBackup.coverImageUrl));
-                    setEditingProfile(false);
-                    setError(null);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white/5 hover:bg-white/10 border border-white/10 transition-colors flex-shrink-0"
-                >
-                  <XMarkIcon className="h-3.5 w-3.5" />
-                  Cancel
-                </button>
-              )}
+        {/* Navigation */}
+        <aside className="space-y-3 lg:sticky lg:top-6">
+          <div className="rounded-2xl border border-[#EAE4DB] bg-white p-3 shadow-[0_3px_14px_rgba(75,55,35,0.035)]">
+            <p className="px-3 pb-3 pt-2 text-[10px] font-bold uppercase tracking-[0.17em] text-[#B0A397]">
+              Account preferences
+            </p>
+
+            <nav className="grid grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-1">
+              {tabs.map((tab) => {
+                const Icon = tab.icon;
+                const active = activeTab === tab.id;
+
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveTab(tab.id);
+                      setError(null);
+                      setSuccess(null);
+                    }}
+                    className={`group flex min-w-0 items-center gap-3 rounded-xl px-3 py-3 text-left transition-all ${
+                      active
+                        ? "bg-[#F6F0E7] text-[#805D37]"
+                        : "text-[#81756B] hover:bg-[#FAF8F4] hover:text-[#493D35]"
+                    }`}
+                  >
+                    <div
+                      className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg transition-colors ${
+                        active
+                          ? "bg-white text-[#987044] shadow-sm"
+                          : "bg-[#F8F5F0] text-[#9A8C7E] group-hover:bg-white"
+                      }`}
+                    >
+                      <Icon className="h-[18px] w-[18px]" />
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-semibold sm:text-sm">
+                        {tab.label}
+                      </p>
+                      <p
+                        className={`mt-0.5 hidden truncate text-[10px] sm:block ${
+                          active
+                            ? "text-[#A18461]"
+                            : "text-[#B0A59B]"
+                        }`}
+                      >
+                        {tab.description}
+                      </p>
+                    </div>
+
+                    {active && (
+                      <div className="hidden h-1.5 w-1.5 flex-shrink-0 rounded-full bg-[#987044] lg:block" />
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+
+          {/* Helpful note */}
+          <div className="hidden rounded-2xl border border-[#E9DFD1] bg-[#F8F3EB] p-4 lg:block">
+            <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-xl bg-white text-[#987044]">
+              <InformationCircleIcon className="h-5 w-5" />
+            </div>
+            <p className="text-sm font-semibold text-[#665442]">
+              Keep things up to date
+            </p>
+            <p className="mt-1.5 text-xs leading-5 text-[#978777]">
+              Accurate salon details and opening hours help customers
+              find and book your services with confidence.
+            </p>
+          </div>
+        </aside>
+
+        {/* Main content */}
+        <main className="min-w-0 space-y-5">
+
+          {/* Active section heading */}
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-[#F4EBDD] text-[#987044]">
+              {activeTabDetails &&
+                (() => {
+                  const Icon = activeTabDetails.icon;
+                  return <Icon className="h-5 w-5" />;
+                })()}
             </div>
 
-            {/* Cover image */}
-            <div className="mb-6">
-              <label className={labelClass}>Cover image</label>
-              <div className="relative group">
-                <div
-                  className={`relative w-full h-40 md:h-52 rounded-xl overflow-hidden border border-white/10 ${
-                    coverPreview
-                      ? "bg-cover bg-center"
-                      : "bg-gradient-to-br from-cyan-500/10 via-purple-500/10 to-pink-500/10"
-                  }`}
-                  style={
-                    coverPreview
-                      ? { backgroundImage: `url(${coverPreview})` }
-                      : undefined
-                  }
-                >
-                  {!coverPreview && (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-2">
-                      <PhotoIcon className="h-10 w-10 text-white/20" />
-                      <p className="text-white/30 text-sm">No cover image</p>
+            <div>
+              <h2 className="text-lg font-bold text-[#493D35]">
+                {activeTabDetails?.label}
+              </h2>
+              <p className="text-xs text-[#9A8D82]">
+                {activeTabDetails?.description}
+              </p>
+            </div>
+          </div>
+
+          {/* ======================================================== */}
+          {/* PROFILE                                                  */}
+          {/* ======================================================== */}
+
+          {activeTab === "profile" && (
+            <form
+              onSubmit={handleProfileSubmit}
+              className="space-y-5"
+            >
+              {/* Images */}
+              <section className={cardClass}>
+                <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div>
+                    <h3 className="font-bold text-[#493D35]">
+                      Salon appearance
+                    </h3>
+                    <p className="mt-1 text-sm text-[#96897E]">
+                      Make your salon recognisable with a logo and cover image.
+                    </p>
+                  </div>
+
+                  <EditControls
+                    editing={editingProfile}
+                    onEdit={() => {
+                      setProfileBackup(profileForm);
+                      setEditingProfile(true);
+                    }}
+                    onCancel={() => {
+                      setProfileForm(profileBackup);
+                      setLogoPreview(
+                        rewriteSalonImageUrl(profileBackup.logoUrl)
+                      );
+                      setCoverPreview(
+                        rewriteSalonImageUrl(profileBackup.coverImageUrl)
+                      );
+                      setEditingProfile(false);
+                      setError(null);
+                    }}
+                  />
+                </div>
+
+                {/* Cover */}
+                <div>
+                  <div className="mb-2 flex items-center justify-between">
+                    <label className={labelClass}>Cover image</label>
+                    <span className="text-[10px] text-[#A99D91]">
+                      Recommended 1200 × 400px
+                    </span>
+                  </div>
+
+                  <div className="group relative overflow-hidden rounded-2xl border border-[#EAE4DB] bg-[#F7F3ED]">
+                    <div className="relative h-40 sm:h-52">
+                      {coverPreview ? (
+                        <img
+                          src={coverPreview}
+                          alt="Salon cover"
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-full flex-col items-center justify-center gap-2 bg-[radial-gradient(ellipse_at_top,_#F2E7D7,_#F8F4ED_70%)]">
+                          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/80 text-[#B39A7C] shadow-sm">
+                            <PhotoIcon className="h-6 w-6" />
+                          </div>
+                          <p className="text-sm font-medium text-[#9B8873]">
+                            Add a cover image
+                          </p>
+                          <p className="text-xs text-[#B1A394]">
+                            Showcase your salon
+                          </p>
+                        </div>
+                      )}
+
+                      {editingProfile && (
+                        <div className="absolute inset-0 flex items-center justify-center gap-2 bg-[#30251E]/45 opacity-0 transition-opacity group-hover:opacity-100">
+                          <button
+                            type="button"
+                            onClick={() => coverInputRef.current?.click()}
+                            disabled={uploadingImage}
+                            className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-semibold text-[#66513B] shadow-lg transition-colors hover:bg-[#F8F3EC] disabled:opacity-50"
+                          >
+                            <CameraIcon className="h-4 w-4" />
+                            {coverPreview ? "Change image" : "Upload image"}
+                          </button>
+
+                          {coverPreview && (
+                            <button
+                              type="button"
+                              onClick={removeCover}
+                              disabled={uploadingImage}
+                              className="inline-flex items-center gap-2 rounded-xl bg-white/90 px-4 py-2.5 text-xs font-semibold text-[#A45D4D] shadow-lg hover:bg-white disabled:opacity-50"
+                            >
+                              <XMarkIcon className="h-4 w-4" />
+                              Remove
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                      {uploadingImage && (
+                        <div className="absolute inset-0 flex items-center justify-center bg-white/70">
+                          <div className="h-8 w-8 animate-spin rounded-full border-[3px] border-[#E8DCCB] border-t-[#987044]" />
+                        </div>
+                      )}
                     </div>
-                  )}
+                  </div>
+
+                  <input
+                    ref={coverInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleCoverUpload}
+                    disabled={!editingProfile || uploadingImage}
+                    className="hidden"
+                  />
+
+                  <p className="mt-2 text-xs text-[#A79A8E]">
+                    JPG, PNG or WebP. Maximum file size: 10MB.
+                  </p>
 
                   {editingProfile && (
-                    <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-3">
+                    <div className="mt-3 flex flex-wrap gap-2">
                       <button
                         type="button"
                         onClick={() => coverInputRef.current?.click()}
                         disabled={uploadingImage}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-white/20 hover:bg-white/30 text-white border border-white/20 transition-colors disabled:opacity-60"
+                        className={secondaryButtonClass}
                       >
                         <CameraIcon className="h-4 w-4" />
-                        {coverPreview ? "Change" : "Upload"}
+                        {coverPreview ? "Change cover" : "Upload cover"}
                       </button>
+
                       {coverPreview && (
                         <button
                           type="button"
                           onClick={removeCover}
                           disabled={uploadingImage}
-                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-red-500/30 hover:bg-red-500/50 text-red-200 border border-red-400/30 transition-colors disabled:opacity-60"
+                          className="inline-flex items-center gap-2 rounded-xl border border-[#F0DDD7] bg-white px-4 py-2.5 text-sm font-semibold text-[#A76757] hover:bg-[#FFF7F4] disabled:opacity-50"
                         >
                           <XMarkIcon className="h-4 w-4" />
                           Remove
@@ -766,693 +1251,1096 @@ export default function SettingsPage() {
                       )}
                     </div>
                   )}
-
-                  {uploadingImage && (
-                    <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
-                      <div className="h-8 w-8 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                    </div>
-                  )}
                 </div>
-                <input
-                  ref={coverInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handleCoverUpload}
-                  disabled={!editingProfile || uploadingImage}
-                  className="hidden"
-                />
-              </div>
-              <p className="text-white/25 text-xs mt-1.5">
-                Recommended: 1200×400px · Max 10MB · JPG, PNG or WebP
-              </p>
-            </div>
 
-            {/* Logo */}
-            <div>
-              <label className={labelClass}>Salon logo</label>
-              <div className="flex items-center gap-5">
-                <div className="relative group flex-shrink-0">
-                  <div
-                    className={`relative w-24 h-24 rounded-2xl overflow-hidden border-2 border-white/10 flex items-center justify-center ${
-                      logoPreview
-                        ? "bg-cover bg-center"
-                        : "bg-gradient-to-br from-cyan-500/20 to-purple-500/20"
-                    }`}
-                    style={
-                      logoPreview
-                        ? { backgroundImage: `url(${logoPreview})` }
-                        : undefined
-                    }
-                  >
-                    {!logoPreview && (
-                      <span className="text-2xl font-bold bg-gradient-to-r from-cyan-400 to-purple-400 bg-clip-text text-transparent">
-                        {getInitials(profileForm.name || "S")}
+                <div className="my-6 border-t border-[#F0EBE4]" />
+
+                {/* Logo */}
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+                  <div className="relative flex h-24 w-24 flex-shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[#E9E0D5] bg-[#F6EFE5]">
+                    {logoPreview ? (
+                      <img
+                        src={logoPreview}
+                        alt="Salon logo"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <span className="text-2xl font-bold tracking-wide text-[#987044]">
+                        {getInitials(profileForm.name || "Salon")}
                       </span>
                     )}
 
-                    {editingProfile && !uploadingImage && (
-                      <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                    {uploadingImage && (
+                      <div className="absolute inset-0 flex items-center justify-center bg-white/75">
+                        <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#E8DCCB] border-t-[#987044]" />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <label className={labelClass}>Salon logo</label>
+                    <p className="text-sm leading-6 text-[#96897E]">
+                      Your logo appears alongside your salon name and helps
+                      customers recognise your business.
+                    </p>
+                    <p className="mt-1 text-xs text-[#B0A398]">
+                      Square image recommended · Maximum 5MB
+                    </p>
+
+                    {editingProfile && (
+                      <div className="mt-3 flex flex-wrap gap-2">
                         <button
                           type="button"
                           onClick={() => logoInputRef.current?.click()}
-                          className="p-2 rounded-lg bg-white/20 hover:bg-white/30 text-white border border-white/20 transition-colors"
-                          aria-label="Upload logo"
-                        >
-                          <CameraIcon className="h-5 w-5" />
-                        </button>
-                      </div>
-                    )}
-
-                    {uploadingImage && (
-                      <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
-                        <div className="h-6 w-6 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                      </div>
-                    )}
-                  </div>
-                  <input
-                    ref={logoInputRef}
-                    type="file"
-                    accept="image/*"
-                    onChange={handleLogoUpload}
-                    disabled={!editingProfile || uploadingImage}
-                    className="hidden"
-                  />
-                </div>
-
-                <div className="flex-1 min-w-0">
-                  <p className="text-white/60 text-sm">
-                    Upload a square logo for your salon.
-                  </p>
-                  <p className="text-white/25 text-xs mt-1">
-                    Recommended: 400×400px · Max 5MB · JPG, PNG or WebP
-                  </p>
-
-                  {editingProfile && (
-                    <div className="flex flex-wrap items-center gap-2 mt-3">
-                      <button
-                        type="button"
-                        onClick={() => logoInputRef.current?.click()}
-                        disabled={uploadingImage}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white/5 hover:bg-white/10 border border-white/10 transition-colors disabled:opacity-60"
-                      >
-                        <CameraIcon className="h-3.5 w-3.5" />
-                        {logoPreview ? "Change logo" : "Upload logo"}
-                      </button>
-                      {logoPreview && (
-                        <button
-                          type="button"
-                          onClick={removeLogo}
                           disabled={uploadingImage}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-red-500/10 hover:bg-red-500/20 text-red-300 border border-red-400/20 transition-colors disabled:opacity-60"
+                          className={secondaryButtonClass}
                         >
-                          <XMarkIcon className="h-3.5 w-3.5" />
-                          Remove
+                          <CameraIcon className="h-4 w-4" />
+                          {logoPreview ? "Change logo" : "Upload logo"}
                         </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
 
-          {/* ---- Info card ---- */}
-          <div className={cardClass}>
-            <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-cyan-400/40 to-transparent" />
-
-            <div className="flex items-start justify-between gap-4 mb-5">
-              <h2 className="text-base font-semibold text-white">
-                Salon information
-              </h2>
-              {!editingProfile ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setProfileBackup(profileForm);
-                    setEditingProfile(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white/5 hover:bg-white/10 border border-white/10 transition-colors flex-shrink-0"
-                >
-                  <PencilIcon className="h-3.5 w-3.5" />
-                  Edit
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setProfileForm(profileBackup);
-                    setLogoPreview(rewriteSalonImageUrl(profileBackup.logoUrl));
-                    setCoverPreview(rewriteSalonImageUrl(profileBackup.coverImageUrl));
-                    setEditingProfile(false);
-                    setError(null);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white/5 hover:bg-white/10 border border-white/10 transition-colors flex-shrink-0"
-                >
-                  <XMarkIcon className="h-3.5 w-3.5" />
-                  Cancel
-                </button>
-              )}
-            </div>
-
-            <div className="space-y-4">
-              <div>
-                <label className={labelClass}>Salon name *</label>
-                <input
-                  type="text"
-                  value={profileForm.name}
-                  onChange={(e) =>
-                    setProfileForm({ ...profileForm, name: e.target.value })
-                  }
-                  disabled={!editingProfile}
-                  className={inputClass}
-                  required
-                  placeholder="Your salon name"
-                />
-              </div>
-
-              <div>
-                <label className={labelClass}>Description</label>
-                <textarea
-                  value={profileForm.description}
-                  onChange={(e) =>
-                    setProfileForm({ ...profileForm, description: e.target.value })
-                  }
-                  disabled={!editingProfile}
-                  className={`${inputClass} resize-none`}
-                  rows={3}
-                  placeholder="Describe your salon…"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className={labelClass}>Address</label>
-                  <input
-                    type="text"
-                    value={profileForm.address}
-                    onChange={(e) =>
-                      setProfileForm({ ...profileForm, address: e.target.value })
-                    }
-                    disabled={!editingProfile}
-                    className={inputClass}
-                    placeholder="Street address"
-                  />
-                </div>
-                <div>
-                  <label className={labelClass}>City</label>
-                  <input
-                    type="text"
-                    value={profileForm.city}
-                    onChange={(e) =>
-                      setProfileForm({ ...profileForm, city: e.target.value })
-                    }
-                    disabled={!editingProfile}
-                    className={inputClass}
-                    placeholder="City"
-                  />
-                </div>
-                <div>
-                  <label className={labelClass}>County / Region</label>
-                  <input
-                    type="text"
-                    value={profileForm.state}
-                    onChange={(e) =>
-                      setProfileForm({ ...profileForm, state: e.target.value })
-                    }
-                    disabled={!editingProfile}
-                    className={inputClass}
-                    placeholder="County or region"
-                  />
-                </div>
-                <div>
-                  <label className={labelClass}>Postcode</label>
-                  <input
-                    type="text"
-                    value={profileForm.postalCode}
-                    onChange={(e) =>
-                      setProfileForm({ ...profileForm, postalCode: e.target.value })
-                    }
-                    disabled={!editingProfile}
-                    className={inputClass}
-                    placeholder="e.g. SW1A 1AA"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className={labelClass}>Email</label>
-                  <input
-                    type="email"
-                    value={profileForm.email}
-                    onChange={(e) =>
-                      setProfileForm({ ...profileForm, email: e.target.value })
-                    }
-                    disabled={!editingProfile}
-                    className={inputClass}
-                    placeholder="you@salon.co.uk"
-                  />
-                </div>
-                <div>
-                  <label className={labelClass}>Phone number</label>
-                  <input
-                    type="tel"
-                    value={profileForm.phoneNumber}
-                    onChange={(e) =>
-                      setProfileForm({ ...profileForm, phoneNumber: e.target.value })
-                    }
-                    disabled={!editingProfile}
-                    className={inputClass}
-                    placeholder="07123 456789"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className={labelClass}>Website</label>
-                <input
-                  type="url"
-                  value={profileForm.website}
-                  onChange={(e) =>
-                    setProfileForm({ ...profileForm, website: e.target.value })
-                  }
-                  disabled={!editingProfile}
-                  className={inputClass}
-                  placeholder="https://your-salon.co.uk"
-                />
-              </div>
-            </div>
-          </div>
-
-          {editingProfile && <SaveButton saving={saving} label="Save profile" />}
-        </form>
-      )}
-
-      {/* ============ Hours ============ */}
-      {activeTab === "hours" && (
-        <form onSubmit={handleHoursSubmit} className="space-y-6">
-          <div className={cardClass}>
-            <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-cyan-400/40 to-transparent" />
-
-            <h2 className="text-base font-semibold text-white mb-2">
-              Opening hours
-            </h2>
-            <p className="text-white/40 text-sm mb-5">
-              Set your salon&apos;s operating hours for each day of the week.
-            </p>
-
-            <div className="space-y-2.5">
-              {Object.entries(hoursForm).map(([day, hours]) => (
-                <div
-                  key={day}
-                  className="flex flex-wrap items-center gap-4 p-3 rounded-xl bg-white/5 border border-white/5"
-                >
-                  <div className="w-24">
-                    <span className="text-white text-sm font-medium">
-                      {dayNames[day]}
-                    </span>
+                        {logoPreview && (
+                          <button
+                            type="button"
+                            onClick={removeLogo}
+                            disabled={uploadingImage}
+                            className="rounded-xl border border-[#F0DDD7] px-4 py-2.5 text-sm font-semibold text-[#A76757] transition-colors hover:bg-[#FFF7F4] disabled:opacity-50"
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
+                </div>
 
-                  <label className="flex items-center gap-2 text-sm cursor-pointer">
+                <input
+                  ref={logoInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleLogoUpload}
+                  disabled={!editingProfile || uploadingImage}
+                  className="hidden"
+                />
+              </section>
+
+              {/* Salon information */}
+              <section className={cardClass}>
+                <SectionTitle
+                  icon={BuildingStorefrontIcon}
+                  title="Salon information"
+                  description="The details customers see when they discover your salon."
+                  right={
+                    <EditControls
+                      editing={editingProfile}
+                      onEdit={() => {
+                        setProfileBackup(profileForm);
+                        setEditingProfile(true);
+                      }}
+                      onCancel={() => {
+                        setProfileForm(profileBackup);
+                        setLogoPreview(
+                          rewriteSalonImageUrl(profileBackup.logoUrl)
+                        );
+                        setCoverPreview(
+                          rewriteSalonImageUrl(profileBackup.coverImageUrl)
+                        );
+                        setEditingProfile(false);
+                        setError(null);
+                      }}
+                    />
+                  }
+                />
+
+                <div className="space-y-5">
+                  <div>
+                    <label className={labelClass}>Salon name *</label>
                     <input
-                      type="checkbox"
-                      checked={hours.closed}
-                      onChange={(e) =>
-                        setHoursForm({
-                          ...hoursForm,
-                          [day]: { ...hours, closed: e.target.checked },
+                      type="text"
+                      value={profileForm.name}
+                      onChange={(event) =>
+                        setProfileForm({
+                          ...profileForm,
+                          name: event.target.value,
                         })
                       }
-                      className="w-4 h-4 rounded bg-white/5 border-white/20 text-cyan-500 focus:ring-cyan-500/20"
+                      disabled={!editingProfile}
+                      className={inputClass}
+                      required
+                      placeholder="Your salon name"
                     />
-                    <span className="text-white/60">Closed</span>
-                  </label>
+                  </div>
 
-                  {!hours.closed && (
-                    <>
-                      <div className="flex items-center gap-2">
-                        <label className="text-white/40 text-sm">Open</label>
+                  <div>
+                    <label className={labelClass}>Description</label>
+                    <textarea
+                      value={profileForm.description}
+                      onChange={(event) =>
+                        setProfileForm({
+                          ...profileForm,
+                          description: event.target.value,
+                        })
+                      }
+                      disabled={!editingProfile}
+                      className={`${inputClass} min-h-[110px] resize-y`}
+                      rows={4}
+                      placeholder="Tell customers about your salon, your services and what makes your business special..."
+                    />
+                  </div>
+
+                  <div className="border-t border-[#F0EBE4] pt-5">
+                    <div className="mb-4 flex items-center gap-2">
+                      <MapPinIcon className="h-4 w-4 text-[#A18461]" />
+                      <h4 className="text-sm font-bold text-[#66584E]">
+                        Salon location
+                      </h4>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div className="sm:col-span-2">
+                        <label className={labelClass}>Street address</label>
                         <input
-                          type="time"
-                          value={hours.open}
-                          onChange={(e) =>
-                            setHoursForm({
-                              ...hoursForm,
-                              [day]: { ...hours, open: e.target.value },
+                          type="text"
+                          value={profileForm.address}
+                          onChange={(event) =>
+                            setProfileForm({
+                              ...profileForm,
+                              address: event.target.value,
                             })
                           }
-                          className="bg-white/5 border border-white/10 rounded-lg px-3 py-1.5 text-white text-sm focus:outline-none focus:border-cyan-400/50 [color-scheme:dark]"
+                          disabled={!editingProfile}
+                          className={inputClass}
+                          placeholder="Street address"
                         />
                       </div>
-                      <div className="flex items-center gap-2">
-                        <label className="text-white/40 text-sm">Close</label>
+
+                      <div>
+                        <label className={labelClass}>City</label>
                         <input
-                          type="time"
-                          value={hours.close}
-                          onChange={(e) =>
-                            setHoursForm({
-                              ...hoursForm,
-                              [day]: { ...hours, close: e.target.value },
+                          type="text"
+                          value={profileForm.city}
+                          onChange={(event) =>
+                            setProfileForm({
+                              ...profileForm,
+                              city: event.target.value,
                             })
                           }
-                          className="bg-white/5 border border-white/10 rounded-lg px-3 py-1.5 text-white text-sm focus:outline-none focus:border-cyan-400/50 [color-scheme:dark]"
+                          disabled={!editingProfile}
+                          className={inputClass}
+                          placeholder="City"
                         />
                       </div>
-                    </>
-                  )}
+
+                      <div>
+                        <label className={labelClass}>County / Region</label>
+                        <input
+                          type="text"
+                          value={profileForm.state}
+                          onChange={(event) =>
+                            setProfileForm({
+                              ...profileForm,
+                              state: event.target.value,
+                            })
+                          }
+                          disabled={!editingProfile}
+                          className={inputClass}
+                          placeholder="County or region"
+                        />
+                      </div>
+
+                      <div>
+                        <label className={labelClass}>Postcode</label>
+                        <input
+                          type="text"
+                          value={profileForm.postalCode}
+                          onChange={(event) =>
+                            setProfileForm({
+                              ...profileForm,
+                              postalCode: event.target.value,
+                            })
+                          }
+                          disabled={!editingProfile}
+                          className={inputClass}
+                          placeholder="e.g. SW1A 1AA"
+                        />
+                      </div>
+
+                      <div>
+                        <label className={labelClass}>Country</label>
+                        <input
+                          type="text"
+                          value={profileForm.country}
+                          onChange={(event) =>
+                            setProfileForm({
+                              ...profileForm,
+                              country: event.target.value,
+                            })
+                          }
+                          disabled={!editingProfile}
+                          className={inputClass}
+                          placeholder="United Kingdom"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="border-t border-[#F0EBE4] pt-5">
+                    <div className="mb-4 flex items-center gap-2">
+                      <EnvelopeIcon className="h-4 w-4 text-[#A18461]" />
+                      <h4 className="text-sm font-bold text-[#66584E]">
+                        Contact information
+                      </h4>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className={labelClass}>Business email</label>
+                        <input
+                          type="email"
+                          value={profileForm.email}
+                          onChange={(event) =>
+                            setProfileForm({
+                              ...profileForm,
+                              email: event.target.value,
+                            })
+                          }
+                          disabled={!editingProfile}
+                          className={inputClass}
+                          placeholder="you@salon.co.uk"
+                        />
+                      </div>
+
+                      <div>
+                        <label className={labelClass}>Phone number</label>
+                        <input
+                          type="tel"
+                          value={profileForm.phoneNumber}
+                          onChange={(event) =>
+                            setProfileForm({
+                              ...profileForm,
+                              phoneNumber: event.target.value,
+                            })
+                          }
+                          disabled={!editingProfile}
+                          className={inputClass}
+                          placeholder="07123 456789"
+                        />
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <label className={labelClass}>Website</label>
+                        <div className="relative">
+                          <GlobeAltIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#A99B8D]" />
+                          <input
+                            type="url"
+                            value={profileForm.website}
+                            onChange={(event) =>
+                              setProfileForm({
+                                ...profileForm,
+                                website: event.target.value,
+                              })
+                            }
+                            disabled={!editingProfile}
+                            className={`${inputClass} pl-10`}
+                            placeholder="https://your-salon.co.uk"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 </div>
-              ))}
-            </div>
-          </div>
+              </section>
 
-          <SaveButton saving={saving} label="Save hours" />
-        </form>
-      )}
+              {editingProfile && (
+                <SaveButton
+                  saving={saving || uploadingImage}
+                  label="Save salon profile"
+                />
+              )}
+            </form>
+          )}
 
-      {/* ============ Notifications ============ */}
-      {activeTab === "notifications" && (
-        <form onSubmit={handleNotificationSubmit} className="space-y-6">
-          <div className={cardClass}>
-            <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-cyan-400/40 to-transparent" />
+          {/* ======================================================== */}
+          {/* OPENING HOURS                                             */}
+          {/* ======================================================== */}
 
-            <h2 className="text-base font-semibold text-white mb-2">
-              Notification preferences
-            </h2>
-            <p className="text-white/40 text-sm mb-5">
-              Choose how and when you want to be notified.
-            </p>
+          {activeTab === "hours" && (
+            <form onSubmit={handleHoursSubmit} className="space-y-5">
+              <section className={cardClass}>
+                <SectionTitle
+                  icon={ClockIcon}
+                  title="Weekly opening hours"
+                  description="Set the times customers can book appointments at your salon."
+                />
 
-            <div className="space-y-2.5">
-              {Object.entries(notificationSettings).map(([key, value]) => {
-                const label = key
-                  .replace(/([A-Z])/g, " $1")
-                  .replace(/^./, (s) => s.toUpperCase());
-                return (
-                  <div
-                    key={key}
-                    className="flex items-center justify-between p-3 rounded-xl bg-white/5 border border-white/5"
-                  >
-                    <span className="text-white/80 text-sm">{label}</span>
+                <div className="mb-5 flex items-start gap-3 rounded-xl border border-[#E8E1D5] bg-[#FAF7F1] p-4">
+                  <InformationCircleIcon className="mt-0.5 h-5 w-5 flex-shrink-0 text-[#A18461]" />
+                  <p className="text-xs leading-5 text-[#8B7C6C]">
+                    These hours represent your salon's general availability.
+                    Make sure they reflect the times you can accept appointments.
+                  </p>
+                </div>
+
+                <div className="space-y-3">
+                  {days.map((day) => {
+                    const hours = hoursForm[day.id];
+
+                    return (
+                      <div
+                        key={day.id}
+                        className={`rounded-xl border p-4 transition-colors ${
+                          hours.closed
+                            ? "border-[#EEE9E2] bg-[#FAF9F6]"
+                            : "border-[#EAE4DB] bg-white"
+                        }`}
+                      >
+                        <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+                          <div className="flex min-w-[125px] items-center justify-between sm:justify-start sm:gap-3">
+                            <span className="text-sm font-semibold text-[#594C42]">
+                              {day.label}
+                            </span>
+
+                            {hours.closed && (
+                              <span className="rounded-full bg-[#F2E9E2] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-[#A4755F] sm:hidden">
+                                Closed
+                              </span>
+                            )}
+                          </div>
+
+                          <label className="flex cursor-pointer items-center gap-2.5">
+                            <input
+                              type="checkbox"
+                              checked={hours.closed}
+                              onChange={(event) =>
+                                setHoursForm((previous) => ({
+                                  ...previous,
+                                  [day.id]: {
+                                    ...previous[day.id],
+                                    closed: event.target.checked,
+                                  },
+                                }))
+                              }
+                              className="h-4 w-4 rounded border-[#D8CABB] text-[#987044] accent-[#987044] focus:ring-[#987044]/20"
+                            />
+                            <span className="text-xs font-medium text-[#8B7E73]">
+                              Closed
+                            </span>
+                          </label>
+
+                          {!hours.closed ? (
+                            <div className="flex flex-1 flex-wrap items-center gap-3 sm:justify-end">
+                              <TimeField
+                                label="Opens"
+                                value={hours.open}
+                                onChange={(value) =>
+                                  setHoursForm((previous) => ({
+                                    ...previous,
+                                    [day.id]: {
+                                      ...previous[day.id],
+                                      open: value,
+                                    },
+                                  }))
+                                }
+                              />
+
+                              <span className="hidden text-xs text-[#B7AA9D] sm:block">
+                                to
+                              </span>
+
+                              <TimeField
+                                label="Closes"
+                                value={hours.close}
+                                onChange={(value) =>
+                                  setHoursForm((previous) => ({
+                                    ...previous,
+                                    [day.id]: {
+                                      ...previous[day.id],
+                                      close: value,
+                                    },
+                                  }))
+                                }
+                              />
+                            </div>
+                          ) : (
+                            <div className="hidden flex-1 sm:flex sm:justify-end">
+                              <span className="rounded-full bg-[#F2E9E2] px-3 py-1.5 text-xs font-semibold text-[#A4755F]">
+                                Closed all day
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+
+              <SaveButton saving={saving} label="Save opening hours" />
+            </form>
+          )}
+
+          {/* ======================================================== */}
+          {/* NOTIFICATIONS                                             */}
+          {/* ======================================================== */}
+
+          {activeTab === "notifications" && (
+            <form
+              onSubmit={handleNotificationSubmit}
+              className="space-y-5"
+            >
+              <section className={cardClass}>
+                <SectionTitle
+                  icon={BellIcon}
+                  title="Notification preferences"
+                  description="Choose which updates and reminders you would like to receive."
+                />
+
+                <div className="space-y-3">
+                  <NotificationToggle
+                    icon={EnvelopeIcon}
+                    title="Email notifications"
+                    description="Receive important account and salon updates by email."
+                    checked={notificationSettings.emailNotifications}
+                    onChange={(checked) =>
+                      setNotificationSettings((previous) => ({
+                        ...previous,
+                        emailNotifications: checked,
+                      }))
+                    }
+                  />
+
+                  <NotificationToggle
+                    icon={CalendarDaysIcon}
+                    title="Booking reminders"
+                    description="Receive reminders about upcoming appointments."
+                    checked={notificationSettings.bookingReminders}
+                    onChange={(checked) =>
+                      setNotificationSettings((previous) => ({
+                        ...previous,
+                        bookingReminders: checked,
+                      }))
+                    }
+                  />
+
+                  <NotificationToggle
+                    icon={CheckCircleIcon}
+                    title="Booking confirmations"
+                    description="Get notified when a customer books an appointment."
+                    checked={notificationSettings.bookingConfirmations}
+                    onChange={(checked) =>
+                      setNotificationSettings((previous) => ({
+                        ...previous,
+                        bookingConfirmations: checked,
+                      }))
+                    }
+                  />
+
+                  <NotificationToggle
+                    icon={MegaphoneIcon}
+                    title="Marketing emails"
+                    description="Receive product announcements and promotional updates."
+                    checked={notificationSettings.marketingEmails}
+                    onChange={(checked) =>
+                      setNotificationSettings((previous) => ({
+                        ...previous,
+                        marketingEmails: checked,
+                      }))
+                    }
+                  />
+
+                  <NotificationToggle
+                    icon={CheckCircleIcon}
+                    title="Review notifications"
+                    description="Get notified when customers leave reviews."
+                    checked={notificationSettings.reviewNotifications}
+                    onChange={(checked) =>
+                      setNotificationSettings((previous) => ({
+                        ...previous,
+                        reviewNotifications: checked,
+                      }))
+                    }
+                  />
+                </div>
+              </section>
+
+              <div className="rounded-xl border border-[#EAE3D9] bg-[#F9F6F0] p-4">
+                <div className="flex items-start gap-3">
+                  <ShieldCheckIcon className="mt-0.5 h-5 w-5 flex-shrink-0 text-[#8B9878]" />
+                  <div>
+                    <p className="text-sm font-semibold text-[#625A4C]">
+                      Your preferences matter
+                    </p>
+                    <p className="mt-1 text-xs leading-5 text-[#978B7C]">
+                      Changing these preferences updates your salon's
+                      notification settings. Some essential account-related
+                      communications may still be sent.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <SaveButton
+                saving={saving}
+                label="Save notification preferences"
+              />
+            </form>
+          )}
+
+          {/* ======================================================== */}
+          {/* SECURITY                                                  */}
+          {/* ======================================================== */}
+
+          {activeTab === "security" && (
+            <form onSubmit={handleSecuritySubmit} className="space-y-5">
+              <section className={cardClass}>
+                <SectionTitle
+                  icon={KeyIcon}
+                  title="Change your password"
+                  description="Keep your salon account secure by using a strong password."
+                />
+
+                <div className="mb-5 flex items-start gap-3 rounded-xl border border-[#E8E1D5] bg-[#FAF7F1] p-4">
+                  <ShieldCheckIcon className="mt-0.5 h-5 w-5 flex-shrink-0 text-[#8A9977]" />
+                  <div>
+                    <p className="text-sm font-semibold text-[#625A4C]">
+                      Password security
+                    </p>
+                    <p className="mt-1 text-xs leading-5 text-[#978B7C]">
+                      Choose a password that is difficult to guess and
+                      that you do not use for other accounts.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="max-w-xl space-y-5">
+                  <div>
+                    <label className={labelClass}>
+                      Current password
+                    </label>
+                    <input
+                      type="password"
+                      autoComplete="current-password"
+                      value={securityForm.currentPassword}
+                      onChange={(event) =>
+                        setSecurityForm({
+                          ...securityForm,
+                          currentPassword: event.target.value,
+                        })
+                      }
+                      className={inputClass}
+                      required
+                      placeholder="Enter your current password"
+                    />
+                  </div>
+
+                  <div>
+                    <label className={labelClass}>New password</label>
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      value={securityForm.newPassword}
+                      onChange={(event) =>
+                        setSecurityForm({
+                          ...securityForm,
+                          newPassword: event.target.value,
+                        })
+                      }
+                      className={inputClass}
+                      required
+                      minLength={8}
+                      placeholder="Enter your new password"
+                    />
+                    <p className="mt-1.5 text-xs text-[#A99C90]">
+                      Must contain at least 8 characters.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className={labelClass}>
+                      Confirm new password
+                    </label>
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      value={securityForm.confirmPassword}
+                      onChange={(event) =>
+                        setSecurityForm({
+                          ...securityForm,
+                          confirmPassword: event.target.value,
+                        })
+                      }
+                      className={inputClass}
+                      required
+                      minLength={8}
+                      placeholder="Enter your new password again"
+                    />
+
+                    {securityForm.confirmPassword.length > 0 && (
+                      <p
+                        className={`mt-1.5 text-xs ${
+                          securityForm.newPassword ===
+                          securityForm.confirmPassword
+                            ? "text-[#728866]"
+                            : "text-[#B66E5B]"
+                        }`}
+                      >
+                        {securityForm.newPassword ===
+                        securityForm.confirmPassword
+                          ? "Passwords match"
+                          : "Passwords do not match"}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </section>
+
+              <SaveButton
+                saving={saving}
+                label="Update password"
+              />
+            </form>
+          )}
+
+          {/* ======================================================== */}
+          {/* BUSINESS SETTINGS                                         */}
+          {/* ======================================================== */}
+
+          {activeTab === "billing" && (
+            <form onSubmit={handleBillingSubmit} className="space-y-5">
+              {/* Plan limits */}
+              <section className={cardClass}>
+                <SectionTitle
+                  icon={ShieldCheckIcon}
+                  title="Your subscription limits"
+                  description="An overview of the limits included in your current plan."
+                />
+
+                <div className="rounded-2xl border border-[#E8DFD1] bg-[#FAF6EF] p-5">
+                  <div className="mb-4 flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#A18A6B]">
+                        Current plan
+                      </p>
+                      <p className="mt-1 text-lg font-bold capitalize text-[#594A3B]">
+                        {salon?.subscriptionLevel || "Your plan"}
+                      </p>
+                    </div>
+
+                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-[#987044] shadow-sm">
+                      <ShieldCheckIcon className="h-6 w-6" />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <PlanLimit
+                      label="Services"
+                      value={
+                        salon?.maxServices == null
+                          ? "—"
+                          : salon.maxServices === 0
+                            ? "Unlimited"
+                            : String(salon.maxServices)
+                      }
+                    />
+
+                    <PlanLimit
+                      label="Bookings per month"
+                      value={
+                        salon?.maxBookingsPerMonth == null
+                          ? "—"
+                          : salon.maxBookingsPerMonth === 0
+                            ? "Unlimited"
+                            : String(salon.maxBookingsPerMonth)
+                      }
+                    />
+                  </div>
+
+                  <div className="mt-4 flex flex-col gap-2 border-t border-[#E8DFD1] pt-4 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-xs text-[#958574]">
+                      Limits are managed by your subscription plan.
+                    </p>
+
                     <button
                       type="button"
                       onClick={() =>
-                        setNotificationSettings({
-                          ...notificationSettings,
-                          [key]: !value,
-                        })
+                        router.push("/dashboard/subscription")
                       }
-                      className={`relative w-12 h-6 rounded-full transition-all ${
-                        value
-                          ? "bg-gradient-to-r from-cyan-500 to-purple-500"
-                          : "bg-white/10"
-                      }`}
-                      aria-label={`Toggle ${label}`}
+                      className="inline-flex items-center gap-1 text-xs font-bold text-[#987044] transition-colors hover:text-[#76522D]"
                     >
-                      <div
-                        className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${
-                          value ? "left-6" : "left-0.5"
-                        }`}
-                      />
+                      View subscription
+                      <ArrowUpRightIcon className="h-3.5 w-3.5" />
                     </button>
                   </div>
-                );
-              })}
-            </div>
-          </div>
+                </div>
+              </section>
 
-          <SaveButton saving={saving} label="Save notifications" />
-        </form>
-      )}
+              {/* Business preferences */}
+              <section className={cardClass}>
+                <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <SectionTitle
+                    icon={BuildingStorefrontIcon}
+                    title="Business preferences"
+                    description="Configure your timezone, currency and booking policies."
+                  />
 
-      {/* ============ Security ============ */}
-      {activeTab === "security" && (
-        <form onSubmit={handleSecuritySubmit} className="space-y-6">
-          <div className={cardClass}>
-            <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-cyan-400/40 to-transparent" />
+                  <EditControls
+                    editing={editingBilling}
+                    onEdit={() => {
+                      setBillingBackup(billingForm);
+                      setEditingBilling(true);
+                    }}
+                    onCancel={() => {
+                      setBillingForm(billingBackup);
+                      setEditingBilling(false);
+                      setError(null);
+                    }}
+                  />
+                </div>
 
-            <h2 className="text-base font-semibold text-white mb-2">
-              Change password
-            </h2>
-            <p className="text-white/40 text-sm mb-5">
-              Use at least 8 characters with a mix of letters, numbers and symbols.
-            </p>
+                <div className="space-y-5">
+                  <div>
+                    <label className={labelClass}>Time zone</label>
+                    <select
+                      value={billingForm.timezone}
+                      onChange={(event) =>
+                        setBillingForm({
+                          ...billingForm,
+                          timezone: event.target.value,
+                        })
+                      }
+                      disabled={!editingBilling}
+                      className={inputClass}
+                    >
+                      <option value="Europe/London">
+                        GMT / BST (London)
+                      </option>
+                      <option value="Europe/Paris">
+                        CET / CEST (Paris)
+                      </option>
+                      <option value="America/New_York">
+                        EST / EDT (New York)
+                      </option>
+                      <option value="America/Los_Angeles">
+                        PST / PDT (Los Angeles)
+                      </option>
+                      <option value="Asia/Dubai">
+                        GST (Dubai)
+                      </option>
+                      <option value="Asia/Tokyo">
+                        JST (Tokyo)
+                      </option>
+                      <option value="Australia/Sydney">
+                        AEDT / AEST (Sydney)
+                      </option>
+                    </select>
+                    <p className="mt-1.5 text-xs text-[#A99C90]">
+                      Used when displaying appointment times.
+                    </p>
+                  </div>
 
-            <div className="space-y-4">
-              <div>
-                <label className={labelClass}>Current password</label>
-                <input
-                  type="password"
-                  value={securityForm.currentPassword}
-                  onChange={(e) =>
-                    setSecurityForm({
-                      ...securityForm,
-                      currentPassword: e.target.value,
-                    })
-                  }
-                  className={inputClass}
-                  required
-                  placeholder="Enter current password"
+                  <div>
+                    <label className={labelClass}>Currency</label>
+                    <input
+                      type="text"
+                      value="GBP (£)"
+                      disabled
+                      className={inputClass}
+                    />
+                    <p className="mt-1.5 text-xs text-[#A99C90]">
+                      KrownBraids currently operates in the UK.
+                    </p>
+                  </div>
+
+                  <div className="border-t border-[#F0EBE4] pt-5">
+                    <div className="mb-4 flex items-center gap-2">
+                      <CalendarDaysIcon className="h-4 w-4 text-[#A18461]" />
+                      <h4 className="text-sm font-bold text-[#66584E]">
+                        Booking policies
+                      </h4>
+                    </div>
+
+                    <div className="space-y-4">
+                      <div>
+                        <label className={labelClass}>
+                          Cancellation policy
+                        </label>
+                        <textarea
+                          value={billingForm.cancellationPolicy}
+                          onChange={(event) =>
+                            setBillingForm({
+                              ...billingForm,
+                              cancellationPolicy: event.target.value,
+                            })
+                          }
+                          disabled={!editingBilling}
+                          className={`${inputClass} min-h-[90px] resize-y`}
+                          rows={3}
+                          placeholder="Describe your cancellation policy..."
+                        />
+                      </div>
+
+                      <div>
+                        <label className={labelClass}>
+                          Terms and conditions
+                        </label>
+                        <textarea
+                          value={billingForm.termsAndConditions}
+                          onChange={(event) =>
+                            setBillingForm({
+                              ...billingForm,
+                              termsAndConditions: event.target.value,
+                            })
+                          }
+                          disabled={!editingBilling}
+                          className={`${inputClass} min-h-[120px] resize-y`}
+                          rows={4}
+                          placeholder="Enter your salon's terms and conditions..."
+                        />
+                      </div>
+
+                      <div>
+                        <label className={labelClass}>
+                          Privacy policy
+                        </label>
+                        <textarea
+                          value={billingForm.privacyPolicy}
+                          onChange={(event) =>
+                            setBillingForm({
+                              ...billingForm,
+                              privacyPolicy: event.target.value,
+                            })
+                          }
+                          disabled={!editingBilling}
+                          className={`${inputClass} min-h-[120px] resize-y`}
+                          rows={4}
+                          placeholder="Enter your salon's privacy policy..."
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              {editingBilling && (
+                <SaveButton
+                  saving={saving}
+                  label="Save business settings"
                 />
-              </div>
-              <div>
-                <label className={labelClass}>New password</label>
-                <input
-                  type="password"
-                  value={securityForm.newPassword}
-                  onChange={(e) =>
-                    setSecurityForm({ ...securityForm, newPassword: e.target.value })
-                  }
-                  className={inputClass}
-                  required
-                  minLength={8}
-                  placeholder="At least 8 characters"
-                />
-              </div>
-              <div>
-                <label className={labelClass}>Confirm new password</label>
-                <input
-                  type="password"
-                  value={securityForm.confirmPassword}
-                  onChange={(e) =>
-                    setSecurityForm({
-                      ...securityForm,
-                      confirmPassword: e.target.value,
-                    })
-                  }
-                  className={inputClass}
-                  required
-                  placeholder="Re-enter new password"
-                />
-              </div>
-            </div>
-          </div>
-
-          <SaveButton saving={saving} label="Change password" />
-        </form>
-      )}
-
-      {/* ============ Business ============ */}
-      {activeTab === "billing" && (
-        <form onSubmit={handleBillingSubmit} className="space-y-6">
-          <div className={cardClass}>
-            <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-cyan-400/40 to-transparent" />
-
-            <div className="flex items-start justify-between gap-4 mb-5">
-              <h2 className="text-base font-semibold text-white">
-                Business settings
-              </h2>
-              {!editingBilling ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBillingBackup(billingForm);
-                    setEditingBilling(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white/5 hover:bg-white/10 border border-white/10 transition-colors flex-shrink-0"
-                >
-                  <PencilIcon className="h-3.5 w-3.5" />
-                  Edit
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBillingForm(billingBackup);
-                    setEditingBilling(false);
-                    setError(null);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white/5 hover:bg-white/10 border border-white/10 transition-colors flex-shrink-0"
-                >
-                  <XMarkIcon className="h-3.5 w-3.5" />
-                  Cancel
-                </button>
               )}
-            </div>
-
-            <p className="text-white/40 text-sm mb-5">
-              Configure your timezone and booking rules.
-            </p>
-
-            <div className="space-y-4">
-              {/* 🔑 Plan limits (read-only — comes from subscription plan) */}
-              <div className="p-4 rounded-xl bg-gradient-to-br from-cyan-500/10 to-purple-500/10 border border-cyan-400/20">
-                <div className="flex items-center gap-2 mb-3">
-                  <ShieldCheckIcon className="h-4 w-4 text-cyan-400" />
-                  <p className="text-[11px] uppercase tracking-wider text-cyan-300 font-semibold">
-                    {salon?.subscriptionLevel || "Plan"} limits
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <p className="text-[10px] uppercase tracking-wider text-white/40 font-semibold mb-1">
-                      Services
-                    </p>
-                    <p className="text-lg font-bold text-white">
-                      {salon?.maxServices == null
-                        ? "—"
-                        : salon.maxServices === 0
-                        ? "Unlimited"
-                        : salon.maxServices}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[10px] uppercase tracking-wider text-white/40 font-semibold mb-1">
-                      Bookings / month
-                    </p>
-                    <p className="text-lg font-bold text-white">
-                      {salon?.maxBookingsPerMonth == null
-                        ? "—"
-                        : salon.maxBookingsPerMonth === 0
-                        ? "Unlimited"
-                        : salon.maxBookingsPerMonth}
-                    </p>
-                  </div>
-                </div>
-
-                <p className="text-[11px] text-white/40 mt-3">
-                  These limits come from your subscription plan.{" "}
-                  <button
-                    type="button"
-                    onClick={() => router.push("/dashboard/subscription")}
-                    className="text-cyan-400 hover:text-cyan-300 font-medium"
-                  >
-                    Upgrade to increase →
-                  </button>
-                </p>
-              </div>
-
-              {/* Timezone */}
-              <div>
-                <label className={labelClass}>Time zone</label>
-                <select
-                  value={billingForm.timezone}
-                  onChange={(e) =>
-                    setBillingForm({ ...billingForm, timezone: e.target.value })
-                  }
-                  disabled={!editingBilling}
-                  className={selectClass}
-                >
-                  <option value="Europe/London" className="bg-slate-900 text-white">GMT (London)</option>
-                  <option value="Europe/Paris" className="bg-slate-900 text-white">CET (Paris)</option>
-                  <option value="America/New_York" className="bg-slate-900 text-white">EST (New York)</option>
-                  <option value="America/Los_Angeles" className="bg-slate-900 text-white">PST (Los Angeles)</option>
-                  <option value="Asia/Dubai" className="bg-slate-900 text-white">GST (Dubai)</option>
-                  <option value="Asia/Tokyo" className="bg-slate-900 text-white">JST (Tokyo)</option>
-                  <option value="Australia/Sydney" className="bg-slate-900 text-white">AEDT (Sydney)</option>
-                </select>
-              </div>
-
-              {/* Currency (locked to GBP) */}
-              <div>
-                <label className={labelClass}>Currency</label>
-                <input
-                  type="text"
-                  value="GBP (£)"
-                  disabled
-                  className={`${inputClass} cursor-not-allowed`}
-                />
-                <p className="text-white/25 text-xs mt-1">
-                  KrownBraids currently operates in the UK only
-                </p>
-              </div>
-
-              {/* Cancellation policy */}
-              <div>
-                <label className={labelClass}>Cancellation policy</label>
-                <textarea
-                  value={billingForm.cancellationPolicy}
-                  onChange={(e) =>
-                    setBillingForm({
-                      ...billingForm,
-                      cancellationPolicy: e.target.value,
-                    })
-                  }
-                  disabled={!editingBilling}
-                  className={`${inputClass} resize-none`}
-                  rows={2}
-                  placeholder="24 hours notice required for full refund"
-                />
-              </div>
-
-              {/* Terms */}
-              <div>
-                <label className={labelClass}>Terms & conditions</label>
-                <textarea
-                  value={billingForm.termsAndConditions}
-                  onChange={(e) =>
-                    setBillingForm({
-                      ...billingForm,
-                      termsAndConditions: e.target.value,
-                    })
-                  }
-                  disabled={!editingBilling}
-                  className={`${inputClass} resize-none`}
-                  rows={3}
-                  placeholder="Your salon's terms and conditions…"
-                />
-              </div>
-
-              {/* Privacy */}
-              <div>
-                <label className={labelClass}>Privacy policy</label>
-                <textarea
-                  value={billingForm.privacyPolicy}
-                  onChange={(e) =>
-                    setBillingForm({
-                      ...billingForm,
-                      privacyPolicy: e.target.value,
-                    })
-                  }
-                  disabled={!editingBilling}
-                  className={`${inputClass} resize-none`}
-                  rows={3}
-                  placeholder="Your salon's privacy policy…"
-                />
-              </div>
-            </div>
-          </div>
-
-          {editingBilling && <SaveButton saving={saving} label="Save business settings" />}
-        </form>
-      )}
-    </>
+            </form>
+          )}
+        </main>
+      </div>
+    </div>
   );
 }
 
 /* ------------------------------------------------------------------ */
-/*  Save button                                                        */
+/* Reusable section heading                                           */
 /* ------------------------------------------------------------------ */
 
-function SaveButton({ saving, label }: { saving: boolean; label: string }) {
+function SectionTitle({
+  icon: Icon,
+  title,
+  description,
+  right,
+}: {
+  icon: React.ComponentType<React.SVGProps<SVGSVGElement>>;
+  title: string;
+  description: string;
+  right?: React.ReactNode;
+}) {
   return (
+    <div className="mb-5 flex items-start justify-between gap-3">
+      <div className="flex min-w-0 items-start gap-3">
+        <div className="hidden h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-[#F8F3EC] text-[#A18461] sm:flex">
+          <Icon className="h-[18px] w-[18px]" />
+        </div>
+
+        <div className="min-w-0">
+          <h3 className="font-bold text-[#493D35]">{title}</h3>
+          <p className="mt-1 text-xs leading-5 text-[#978A7F]">
+            {description}
+          </p>
+        </div>
+      </div>
+
+      {right}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Edit / cancel controls                                             */
+/* ------------------------------------------------------------------ */
+
+function EditControls({
+  editing,
+  onEdit,
+  onCancel,
+}: {
+  editing: boolean;
+  onEdit: () => void;
+  onCancel: () => void;
+}) {
+  return editing ? (
     <button
-      type="submit"
-      disabled={saving}
-      className="relative w-full bg-gradient-to-r from-cyan-500 to-purple-500 rounded-xl py-3.5 text-white font-semibold hover:shadow-lg hover:shadow-purple-500/30 transition-all duration-300 group overflow-hidden disabled:opacity-60 disabled:cursor-not-allowed"
+      type="button"
+      onClick={onCancel}
+      className="inline-flex flex-shrink-0 items-center gap-1.5 rounded-lg border border-[#EAE4DB] bg-white px-3 py-2 text-xs font-semibold text-[#81756B] transition-colors hover:bg-[#F9F6F1]"
     >
-      <span className="relative z-10">{saving ? "Saving…" : label}</span>
-      <div className="absolute inset-0 bg-gradient-to-r from-cyan-400 to-purple-400 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+      <XMarkIcon className="h-3.5 w-3.5" />
+      Cancel
     </button>
+  ) : (
+    <button
+      type="button"
+      onClick={onEdit}
+      className="inline-flex flex-shrink-0 items-center gap-1.5 rounded-lg border border-[#E8DFD2] bg-[#FAF7F1] px-3 py-2 text-xs font-semibold text-[#8A6944] transition-colors hover:border-[#D9C7AE] hover:bg-[#F4EDE2]"
+    >
+      <PencilIcon className="h-3.5 w-3.5" />
+      Edit
+    </button>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Time field                                                         */
+/* ------------------------------------------------------------------ */
+
+function TimeField({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <label className="text-xs font-medium text-[#A09387]">
+        {label}
+      </label>
+      <input
+        type="time"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="rounded-lg border border-[#EAE4DB] bg-[#FFFEFC] px-2.5 py-2 text-xs font-semibold text-[#594C42] outline-none transition-colors focus:border-[#B58A56] [color-scheme:light]"
+      />
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Notification toggle                                                */
+/* ------------------------------------------------------------------ */
+
+function NotificationToggle({
+  icon: Icon,
+  title,
+  description,
+  checked,
+  onChange,
+}: {
+  icon: React.ComponentType<React.SVGProps<SVGSVGElement>>;
+  title: string;
+  description: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <div className="flex items-center gap-3 rounded-xl border border-[#EEE8DF] bg-[#FFFEFC] p-4 transition-colors hover:border-[#E5D9C9]">
+      <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-[#F7F1E8] text-[#A18461]">
+        <Icon className="h-5 w-5" />
+      </div>
+
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold text-[#594C42]">
+          {title}
+        </p>
+        <p className="mt-1 text-xs leading-5 text-[#A09387]">
+          {description}
+        </p>
+      </div>
+
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={title}
+        onClick={() => onChange(!checked)}
+        className={`relative h-6 w-11 flex-shrink-0 rounded-full transition-colors ${
+          checked ? "bg-[#8A9877]" : "bg-[#D9D2C9]"
+        }`}
+      >
+        <span
+          className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
+            checked ? "translate-x-[22px]" : "translate-x-0.5"
+          }`}
+        />
+      </button>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Plan limit                                                         */
+/* ------------------------------------------------------------------ */
+
+function PlanLimit({
+  label,
+  value,
+}: {
+  label: string;
+  value: string;
+}) {
+  return (
+    <div className="rounded-xl border border-[#EAE1D5] bg-white p-4">
+      <p className="text-[10px] font-bold uppercase tracking-[0.13em] text-[#A39482]">
+        {label}
+      </p>
+      <p className="mt-2 text-xl font-bold text-[#594A3B]">
+        {value}
+      </p>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Save button                                                        */
+/* ------------------------------------------------------------------ */
+
+function SaveButton({
+  saving,
+  label,
+}: {
+  saving: boolean;
+  label: string;
+}) {
+  return (
+    <div className="flex flex-col gap-3 rounded-2xl border border-[#EAE4DB] bg-white p-4 shadow-[0_3px_14px_rgba(75,55,35,0.035)] sm:flex-row sm:items-center sm:justify-between sm:px-5">
+      <p className="text-xs text-[#A09387]">
+        Remember to save your changes before leaving this section.
+      </p>
+
+      <button
+        type="submit"
+        disabled={saving}
+        className={primaryButtonClass}
+      >
+        {saving ? (
+          <>
+            <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+            Saving changes...
+          </>
+        ) : (
+          <>
+            <CheckCircleIcon className="h-4 w-4" />
+            {label}
+          </>
+        )}
+      </button>
+    </div>
   );
 }

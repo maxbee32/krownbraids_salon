@@ -1,8 +1,10 @@
-// app/(auth)/rejected/page.tsx
+
 "use client";
-import { useEffect, useState } from "react";
+
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
+
 import {
   ExclamationTriangleIcon,
   ArrowLeftIcon,
@@ -10,6 +12,10 @@ import {
   EnvelopeIcon,
   ShieldCheckIcon,
   XCircleIcon,
+  CheckCircleIcon,
+  BuildingStorefrontIcon,
+  CalendarDaysIcon,
+  DocumentTextIcon,
 } from "@heroicons/react/24/outline";
 
 interface SalonInfo {
@@ -21,276 +27,439 @@ interface SalonInfo {
 
 export default function RejectedPage() {
   const router = useRouter();
+
   const [loading, setLoading] = useState(true);
   const [salon, setSalon] = useState<SalonInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
+
+  const loadApplication = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+
+    try {
+      const token = localStorage.getItem("adminToken");
+
+      if (!token) {
+        router.replace("/login");
+        return;
+      }
+
+      // Retrieve the onboarding record.
+      const onboardingRes = await fetch(
+        "/api/auth/business/salons/onboarding",
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      if (!onboardingRes.ok) {
+        throw new Error("Could not load your application.");
+      }
+
+      const onboarding = await onboardingRes.json();
+      const salonId = onboarding.salonId || onboarding.id;
+
+      if (!salonId) {
+        router.replace("/dashboard");
+        return;
+      }
+
+      // Retrieve the complete salon record.
+      const salonRes = await fetch(
+        `/api/auth/business/salons/${encodeURIComponent(String(salonId))}`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      if (!salonRes.ok) {
+        throw new Error("Could not load your salon information.");
+      }
+
+      const data = await salonRes.json();
+      const full = data.data || data;
+
+      setSalon({
+        id: full.id,
+        name: full.name || "Your salon",
+        rejectionReason: full.rejectionReason ?? null,
+        rejectedAt: full.rejectedAt ?? null,
+      });
+    } catch (err) {
+      console.error("Failed to load rejected application:", err);
+
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Something went wrong while loading your application."
+      );
+    } finally {
+      setLoading(false);
+      setRetrying(false);
+    }
+  }, [router]);
 
   useEffect(() => {
-    const load = async () => {
-      try {
-        const token = localStorage.getItem("adminToken");
-        if (!token) {
-          router.replace("/login");
-          return;
-        }
+    loadApplication();
+  }, [loadApplication]);
 
-        // Fetch the onboarding record to get the salon id
-        const onboardingRes = await fetch(
-          "/api/auth/business/salons/onboarding",
-          { headers: { Authorization: `Bearer ${token}` } }
-        );
-
-        if (!onboardingRes.ok) {
-          setError("Could not load your application");
-          setLoading(false);
-          return;
-        }
-
-        const onboarding = await onboardingRes.json();
-        const salonId = onboarding.salonId || onboarding.id;
-
-        if (!salonId) {
-          // Nothing to show — send them back to the dashboard
-          router.replace("/dashboard");
-          return;
-        }
-
-        // Fetch the full salon to get the reason
-        const salonRes = await fetch(
-          `/api/auth/business/salons/${salonId}`,
-          { headers: { Authorization: `Bearer ${token}` } }
-        );
-
-        if (!salonRes.ok) {
-          setError("Could not load your salon");
-          setLoading(false);
-          return;
-        }
-
-        const data = await salonRes.json();
-        const full = data.data || data;
-
-        setSalon({
-          id: full.id,
-          name: full.name || "Your salon",
-          rejectionReason: full.rejectionReason ?? null,
-          rejectedAt: full.rejectedAt ?? null,
-        });
-      } catch (err) {
-        console.error(err);
-        setError("Something went wrong");
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    load();
-  }, [router]);
+  const handleRetry = () => {
+    setRetrying(true);
+    loadApplication();
+  };
 
   const handleLogout = () => {
     localStorage.removeItem("adminToken");
     localStorage.removeItem("adminData");
+
     router.replace("/login");
   };
 
-  /* ---------- Loading ---------- */
+  const formattedRejectionDate = salon?.rejectedAt
+    ? new Date(salon.rejectedAt).toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      })
+    : null;
+
+  const hasValidRejectionDate =
+    formattedRejectionDate &&
+    !Number.isNaN(new Date(salon!.rejectedAt!).getTime());
+
+  const rejectionReason =
+    salon?.rejectionReason?.trim() ||
+    "No specific reason was provided. Please contact our support team for further clarification about your application.";
+
+  // --------------------------------------------------
+  // Loading
+  // --------------------------------------------------
 
   if (loading) {
     return (
-      <div className="relative min-h-screen w-full flex items-center justify-center overflow-hidden bg-gradient-to-br from-slate-900 via-purple-950 to-slate-900">
-        <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-purple-500/20 rounded-full blur-3xl animate-pulse" />
-        <div className="absolute bottom-1/4 right-1/4 w-80 h-80 bg-pink-500/20 rounded-full blur-3xl animate-pulse delay-1000" />
+      <main className="min-h-screen bg-[#E9D9A9] flex items-center justify-center px-5 py-10">
+        <div className="w-full max-w-md bg-[#FFFEFB] border border-[#E6DDCA] rounded-[28px] shadow-xl shadow-[#6B5127]/10 p-10 text-center">
+          <Image
+            src="/assets/img/Krownbraids Crowned Beauty Logo.png"
+            alt="KrownBraids"
+            width={190}
+            height={75}
+            priority
+            className="w-auto h-16 object-contain mx-auto mb-8"
+          />
 
-        <div className="relative z-10 text-center">
-          <div className="h-16 w-16 animate-spin rounded-full border-4 border-purple-500/20 border-t-cyan-400 mx-auto" />
-          <p className="text-white/40 mt-4 text-sm font-medium">
+          <div className="w-14 h-14 mx-auto rounded-full bg-[#F5EBD5] flex items-center justify-center mb-5">
+            <ArrowPathIcon className="w-7 h-7 text-[#9A6426] animate-spin" />
+          </div>
+
+          <h1 className="text-lg font-bold text-[#302719]">
             Loading your application
+          </h1>
+
+          <p className="text-sm text-[#81745F] mt-2">
+            Please wait while we retrieve your application details.
           </p>
         </div>
-      </div>
+      </main>
     );
   }
 
-  /* ---------- Error ---------- */
+  // --------------------------------------------------
+  // Error
+  // --------------------------------------------------
 
   if (error) {
     return (
-      <div className="relative min-h-screen w-full flex items-center justify-center overflow-hidden bg-gradient-to-br from-slate-900 via-purple-950 to-slate-900 px-4">
-        <div className="relative max-w-md w-full backdrop-blur-2xl bg-white/5 rounded-3xl border border-white/10 p-8 text-center">
-          <div className="w-14 h-14 rounded-full bg-red-500/10 border border-red-500/20 flex items-center justify-center mx-auto mb-5">
-            <XCircleIcon className="h-7 w-7 text-red-400" />
+      <main className="relative min-h-screen bg-[#E9D9A9] flex items-center justify-center px-5 py-10 overflow-hidden">
+        <div className="pointer-events-none absolute -top-32 -left-28 w-96 h-96 rounded-full bg-white/30 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-40 -right-24 w-[30rem] h-[30rem] rounded-full bg-[#D6B77D]/35 blur-3xl" />
+
+        <section className="relative w-full max-w-md bg-[#FFFEFB] border border-[#E6DDCA] rounded-[28px] shadow-xl shadow-[#6B5127]/10 p-7 sm:p-10 text-center">
+          <Image
+            src="/assets/img/Krownbraids Crowned Beauty Logo.png"
+            alt="KrownBraids"
+            width={190}
+            height={75}
+            priority
+            className="w-auto h-16 object-contain mx-auto mb-8"
+          />
+
+          <div className="w-16 h-16 rounded-full bg-[#FBEDEC] border border-[#F0D5D1] flex items-center justify-center mx-auto mb-5">
+            <XCircleIcon className="w-8 h-8 text-[#B65D50]" />
           </div>
-          <h2 className="text-lg font-semibold text-white mb-2">
-            We couldn&apos;t load your application
-          </h2>
-          <p className="text-white/50 text-sm mb-6">{error}</p>
+
+          <h1 className="text-xl font-bold text-[#302719]">
+            We couldn't load your application
+          </h1>
+
+          <p className="text-sm text-[#81745F] mt-3 leading-relaxed">
+            {error}
+          </p>
+
           <button
-            onClick={() => window.location.reload()}
-            className="w-full bg-gradient-to-r from-cyan-500 to-purple-500 rounded-xl py-3 text-sm font-semibold text-white hover:shadow-lg hover:shadow-purple-500/30 transition-all"
+            type="button"
+            onClick={handleRetry}
+            disabled={retrying}
+            className="mt-7 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#9A6426] hover:bg-[#80521F] text-white font-semibold text-sm py-3.5 px-5 transition-colors disabled:opacity-60"
           >
-            Try again
+            <ArrowPathIcon
+              className={`w-4 h-4 ${retrying ? "animate-spin" : ""}`}
+            />
+            {retrying ? "Trying again..." : "Try again"}
           </button>
-        </div>
-      </div>
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="mt-4 text-xs font-medium text-[#81745F] hover:text-[#302719] transition-colors"
+          >
+            Sign out
+          </button>
+        </section>
+      </main>
     );
   }
 
-  /* ---------- Page ---------- */
+  // --------------------------------------------------
+  // Rejected application
+  // --------------------------------------------------
 
   return (
-    <div className="relative min-h-screen w-full overflow-hidden bg-gradient-to-br from-slate-900 via-purple-950 to-slate-900">
-      {/* Background */}
-      <div className="fixed inset-0 w-full h-full z-0">
-        <div className="relative w-full h-full">
+    <main className="relative min-h-screen overflow-hidden bg-[#E9D9A9] flex items-center justify-center px-4 py-10 sm:px-6">
+      {/* Decorative background */}
+      <div className="pointer-events-none absolute -top-32 -left-28 w-96 h-96 rounded-full bg-white/30 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-40 -right-24 w-[30rem] h-[30rem] rounded-full bg-[#D6B77D]/35 blur-3xl" />
+
+      <div className="relative w-full max-w-[650px]">
+        {/* Brand */}
+        <header className="flex flex-col items-center mb-7">
           <Image
-            src="/assets/styke-12.webp"
-            alt=""
-            fill
+            src="/assets/img/Krownbraids Crowned Beauty Logo.png"
+            alt="KrownBraids"
+            width={220}
+            height={85}
             priority
-            sizes="100vw"
-            className="object-cover"
+            className="w-auto h-[76px] object-contain"
           />
-          <div className="absolute inset-0 bg-gradient-to-br from-black/70 via-black/50 to-black/70" />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/60" />
-        </div>
-      </div>
 
-      <div className="pointer-events-none fixed inset-0 z-0">
-        <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-purple-500/20 rounded-full blur-3xl animate-pulse" />
-        <div className="absolute bottom-1/4 right-1/4 w-80 h-80 bg-pink-500/20 rounded-full blur-3xl animate-pulse delay-1000" />
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-red-500/5 rounded-full blur-3xl" />
-      </div>
+          <span className="mt-3 text-[10px] font-bold tracking-[0.28em] uppercase text-[#8A714A]">
+            Application update
+          </span>
+        </header>
 
-      {/* Content */}
-      <div className="relative z-10 min-h-screen flex items-center justify-center px-4 py-8">
-        <div className="w-full max-w-2xl">
-          {/* Header */}
-          <div className="text-center mb-6">
-            <div className="flex items-center justify-center gap-3 mb-1">
-              <span className="text-lg font-bold tracking-tight text-white">
-                KROWN
-                <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-400">
-                  BRAIDS
-                </span>
-              </span>
+        {/* Main card */}
+        <section className="relative overflow-hidden rounded-[28px] border border-[#E6DDCA] bg-[#FFFEFB] shadow-[0_25px_70px_rgba(73,53,20,0.13)]">
+          <div className="absolute top-0 left-0 right-0 h-1 bg-[#B65D50]" />
+
+          <div className="p-6 sm:p-10">
+            {/* Status */}
+            <div className="flex justify-center mb-6">
+              <div className="w-[76px] h-[76px] rounded-full bg-[#FBEDEC] border border-[#F0D5D1] flex items-center justify-center">
+                <ExclamationTriangleIcon className="w-10 h-10 text-[#B65D50]" />
+              </div>
             </div>
-            <p className="text-red-300/70 text-[11px] tracking-[0.3em] uppercase font-semibold">
-              Application update
-            </p>
-          </div>
 
-          {/* Main card */}
-          <div className="relative backdrop-blur-2xl bg-white/5 rounded-3xl border border-white/10 shadow-2xl shadow-black/30 overflow-hidden">
-            <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-red-400 to-transparent" />
+            {/* Heading */}
+            <div className="text-center">
+              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FBEDEC] text-[#A84E43] text-[10px] font-bold uppercase tracking-[0.13em] mb-4">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#B65D50]" />
+                Application decision
+              </span>
 
-            <div className="relative p-8 md:p-10">
-              {/* Icon */}
-              <div className="flex justify-center mb-6">
-                <div className="w-16 h-16 rounded-full bg-red-500/15 border border-red-500/25 flex items-center justify-center">
-                  <ExclamationTriangleIcon className="h-8 w-8 text-red-400" />
+              <h1 className="text-[26px] sm:text-[30px] font-bold tracking-tight text-[#302719]">
+                Application not approved
+              </h1>
+
+              <p className="text-sm sm:text-[15px] text-[#74664F] mt-3 leading-7 max-w-md mx-auto">
+                We were unable to approve{" "}
+                <span className="font-semibold text-[#493A25]">
+                  {salon?.name || "your salon"}
+                </span>{" "}
+                at this time. Please review the information below to
+                understand the decision and your next steps.
+              </p>
+            </div>
+
+            {/* Salon information */}
+            <div className="mt-8 rounded-2xl border border-[#EDE5D5] bg-[#FAF7F0] p-4 sm:p-5">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-xl bg-[#F0E5D0] flex items-center justify-center shrink-0">
+                  <BuildingStorefrontIcon className="w-5 h-5 text-[#9A6426]" />
+                </div>
+
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#9A6426]">
+                    Salon application
+                  </p>
+
+                  <p className="text-sm font-bold text-[#302719] mt-0.5 truncate">
+                    {salon?.name || "Your salon"}
+                  </p>
+
+                  {salon?.id && (
+                    <p className="text-[11px] text-[#81745F] mt-0.5">
+                      Application #{salon.id}
+                    </p>
+                  )}
                 </div>
               </div>
+            </div>
 
-              {/* Headline */}
-              <div className="text-center mb-8">
-                <h1 className="text-2xl md:text-3xl font-bold text-white">
-                  Application not approved
-                </h1>
-                <p className="text-white/50 text-sm mt-2 max-w-md mx-auto">
-                  We were unable to approve{" "}
-                  <span className="text-white/80 font-medium">
-                    {salon?.name || "your salon"}
-                  </span>{" "}
-                  at this time.
-                </p>
+            {/* Rejection reason */}
+            <div className="mt-5 rounded-2xl border border-[#F0D5D1] bg-[#FDF6F4] p-5 sm:p-6">
+              <div className="flex items-center gap-2 mb-3">
+                <DocumentTextIcon className="w-5 h-5 text-[#B65D50]" />
+
+                <h2 className="text-xs font-bold uppercase tracking-[0.12em] text-[#A84E43]">
+                  Reason for the decision
+                </h2>
               </div>
 
-              {/* Reason */}
-              <div className="bg-red-500/5 border border-red-500/20 rounded-2xl p-5 mb-6">
-                <p className="text-[10px] uppercase tracking-wider text-red-300 font-semibold mb-2">
-                  Reason
-                </p>
-                <p className="text-sm text-white/80 leading-relaxed">
-                  {salon?.rejectionReason?.trim() ||
-                    "No specific reason was provided. This is often due to incomplete business information or details we couldn't verify."}
-                </p>
-                {salon?.rejectedAt && (
-                  <p className="text-[11px] text-white/40 mt-3">
-                    Reviewed on {new Date(salon.rejectedAt).toLocaleDateString(
-                      "en-GB",
-                      { day: "numeric", month: "short", year: "numeric" }
-                    )}
+              <p className="text-sm text-[#60443F] leading-7">
+                {rejectionReason}
+              </p>
+
+              {hasValidRejectionDate && (
+                <div className="mt-4 pt-4 border-t border-[#EFDCD7] flex items-center gap-2">
+                  <CalendarDaysIcon className="w-4 h-4 text-[#A4776F]" />
+
+                  <p className="text-xs text-[#96736C]">
+                    Reviewed on {formattedRejectionDate}
                   </p>
-                )}
-              </div>
+                </div>
+              )}
+            </div>
 
-              {/* What you can do */}
-              <div className="bg-white/5 border border-white/10 rounded-2xl p-5 mb-8">
-                <div className="flex items-start gap-3">
-                  <ShieldCheckIcon className="h-5 w-5 text-cyan-400 flex-shrink-0 mt-0.5" />
-                  <div>
-                    <p className="text-sm font-semibold text-white mb-1">
-                      What you can do
-                    </p>
-                    <ul className="space-y-1.5 mt-2">
-                      {[
-                        "Review the reason above and update your details",
-                        "Contact our team if you have questions",
-                        "Reapply once the issue is resolved",
-                      ].map((item, i) => (
-                        <li
-                          key={i}
-                          className="flex items-start gap-2 text-sm text-white/60"
-                        >
-                          <span className="w-1 h-1 rounded-full bg-cyan-400 mt-2 flex-shrink-0" />
-                          <span>{item}</span>
-                        </li>
-                      ))}
-                    </ul>
+            {/* Next steps */}
+            <div className="mt-6 rounded-2xl border border-[#EDE5D5] bg-white p-5 sm:p-6">
+              <div className="flex items-start gap-3">
+                <div className="w-9 h-9 shrink-0 rounded-xl bg-[#F8F0DF] flex items-center justify-center">
+                  <ShieldCheckIcon className="w-5 h-5 text-[#9A6426]" />
+                </div>
+
+                <div className="flex-1">
+                  <h2 className="text-sm font-bold text-[#302719]">
+                    What happens next?
+                  </h2>
+
+                  <p className="text-xs text-[#81745F] mt-1 leading-relaxed">
+                    You can take the following steps to address the
+                    application decision.
+                  </p>
+
+                  <div className="mt-5 space-y-4">
+                    <div className="flex items-start gap-3">
+                      <div className="w-6 h-6 shrink-0 rounded-full bg-[#F0E5D0] text-[#916020] flex items-center justify-center text-[10px] font-bold">
+                        1
+                      </div>
+
+                      <div>
+                        <p className="text-xs font-semibold text-[#493A25]">
+                          Review the reason
+                        </p>
+
+                        <p className="text-xs text-[#81745F] mt-1 leading-relaxed">
+                          Read the decision details above and identify any
+                          information that may need clarification.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-start gap-3">
+                      <div className="w-6 h-6 shrink-0 rounded-full bg-[#F0E5D0] text-[#916020] flex items-center justify-center text-[10px] font-bold">
+                        2
+                      </div>
+
+                      <div>
+                        <p className="text-xs font-semibold text-[#493A25]">
+                          Contact our team
+                        </p>
+
+                        <p className="text-xs text-[#81745F] mt-1 leading-relaxed">
+                          Ask for clarification or assistance with resolving
+                          the issue.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-start gap-3">
+                      <div className="w-6 h-6 shrink-0 rounded-full bg-[#F0E5D0] text-[#916020] flex items-center justify-center text-[10px] font-bold">
+                        3
+                      </div>
+
+                      <div>
+                        <p className="text-xs font-semibold text-[#493A25]">
+                          Update your application
+                        </p>
+
+                        <p className="text-xs text-[#81745F] mt-1 leading-relaxed">
+                          Follow the guidance from our team before making
+                          further changes or submitting another application.
+                        </p>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
+            </div>
 
-              {/* Actions */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <button
-                  onClick={() => router.push("/dashboard/support")}
-                  className="relative inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-sm font-semibold bg-gradient-to-r from-cyan-500 to-purple-500 text-white hover:shadow-lg hover:shadow-purple-500/30 transition-all duration-300 group overflow-hidden"
-                >
-                  <span className="relative z-10 flex items-center gap-2">
-                    <EnvelopeIcon className="h-4 w-4" />
-                    Contact support
-                  </span>
-                  <div className="absolute inset-0 bg-gradient-to-r from-cyan-400 to-purple-400 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-                </button>
+            {/* Actions */}
+            <div className="mt-7 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => router.push("/dashboard/support")}
+                className="inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-sm font-semibold bg-[#9A6426] hover:bg-[#80521F] text-white transition-colors shadow-sm"
+              >
+                <EnvelopeIcon className="w-4 h-4" />
+                Contact support
+              </button>
 
-                <button
-                  onClick={() => router.push("/dashboard/setup")}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-sm font-medium bg-white/5 hover:bg-white/10 border border-white/10 text-white/80 hover:text-white transition-all"
-                >
-                  <ArrowPathIcon className="h-4 w-4" />
-                  Update my details
-                </button>
+              <button
+                type="button"
+                onClick={() => router.push("/dashboard/setup")}
+                className="inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-sm font-semibold border border-[#E6DDCA] bg-white hover:bg-[#FAF7F0] text-[#74664F] transition-colors"
+              >
+                <ArrowPathIcon className="w-4 h-4" />
+                Update my details
+              </button>
+            </div>
+
+            {/* Support note */}
+            <div className="mt-7 pt-6 border-t border-[#EDE5D5]">
+              <div className="flex items-start gap-3">
+                <CheckCircleIcon className="w-5 h-5 shrink-0 text-[#8D6A36]" />
+
+                <p className="text-xs text-[#81745F] leading-relaxed">
+                  Your application information remains associated with your
+                  account. Contact our team if you need help understanding
+                  the decision or the next steps.
+                </p>
               </div>
             </div>
           </div>
+        </section>
 
-          {/* Footer — back to login */}
-          <div className="mt-6 flex items-center justify-center">
-            <button
-              onClick={handleLogout}
-              className="text-white/40 hover:text-white text-xs inline-flex items-center gap-1.5 transition-colors"
-            >
-              <ArrowLeftIcon className="h-3.5 w-3.5" />
-              Sign out
-            </button>
-          </div>
+        {/* Footer */}
+        <footer className="mt-7 text-center">
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="inline-flex items-center gap-2 text-xs font-medium text-[#8A714A] hover:text-[#493A25] transition-colors"
+          >
+            <ArrowLeftIcon className="w-3.5 h-3.5" />
+            Sign out of your account
+          </button>
 
-          <p className="text-center text-white/20 text-[10px] mt-6 tracking-widest uppercase">
+          <p className="text-[10px] text-[#8A714A]/70 mt-5 tracking-[0.18em] uppercase">
             KrownBraids · {new Date().getFullYear()}
           </p>
-        </div>
+        </footer>
       </div>
-    </div>
+    </main>
   );
 }

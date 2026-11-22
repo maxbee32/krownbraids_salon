@@ -1,7 +1,9 @@
-// components/dashboard/Sidebar.tsx
+
 "use client";
+
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+
 import {
   HomeIcon,
   CalendarIcon,
@@ -15,7 +17,10 @@ import {
   ArrowRightOnRectangleIcon,
   LifebuoyIcon,
   ClipboardDocumentListIcon,
+  ChevronRightIcon,
+  MapPinIcon,
 } from "@heroicons/react/24/outline";
+
 import {
   HomeIcon as HomeSolid,
   CalendarIcon as CalendarSolid,
@@ -28,7 +33,12 @@ import {
   LifebuoyIcon as LifebuoySolid,
   ClipboardDocumentListIcon as ClipboardDocumentListSolid,
 } from "@heroicons/react/24/solid";
+
 import { Logo } from "../ui/Logo";
+
+/* -------------------------------------------------------------------------- */
+/* Types                                                                      */
+/* -------------------------------------------------------------------------- */
 
 export interface SidebarSalon {
   id: number;
@@ -49,18 +59,70 @@ interface SidebarProps {
   onClose: () => void;
 }
 
-const getDaysRemaining = (salon: SidebarSalon | null): number => {
-  if (!salon?.subscriptionEndDate) return 0;
-  const end = new Date(salon.subscriptionEndDate).getTime();
-  if (isNaN(end)) return 0;
-  const diffMs = end - Date.now();
-  if (diffMs <= 0) return 0;
-  return Math.max(0, Math.ceil(diffMs / 86_400_000));
+/* -------------------------------------------------------------------------- */
+/* Theme                                                                      */
+/* -------------------------------------------------------------------------- */
+
+const COLORS = {
+  sidebar: "#E2E8DA",
+  sidebarBorder: "#D3DDCC",
+  cream: "#FFFDF8",
+  creamHover: "#F8F3E9",
+  heading: "#302719",
+  body: "#74664F",
+  muted: "#92917C",
+  gold: "#9A6426",
+  goldHover: "#80521F",
+  peach: "#F5C6AD",
+  peachDark: "#B76D4C",
+  sage: "#617D5C",
+  sageLight: "#EDF2E9",
+  border: "#E6DDCA",
 };
 
+/* -------------------------------------------------------------------------- */
+/* Subscription helpers                                                       */
+/* -------------------------------------------------------------------------- */
+
+const getDaysRemaining = (salon: SidebarSalon | null): number => {
+  if (!salon?.subscriptionEndDate) return 0;
+
+  const end = new Date(salon.subscriptionEndDate).getTime();
+
+  if (Number.isNaN(end)) return 0;
+
+  const diffMs = end - Date.now();
+
+  if (diffMs <= 0) return 0;
+
+  return Math.ceil(diffMs / 86_400_000);
+};
+
+/* -------------------------------------------------------------------------- */
+/* Access rules                                                               */
+/* -------------------------------------------------------------------------- */
+
 const ACTIVE_STATUSES = ["APPROVED", "ACTIVE", "COMPLETED"];
-const PENDING_STATUSES = ["PENDING_APPROVAL", "PENDING", "REVIEW"];
+
+const PENDING_STATUSES = [
+  "PENDING_APPROVAL",
+  "PENDING",
+  "REVIEW",
+];
+
 const REJECTED_STATUSES = ["REJECTED", "DECLINED"];
+
+const ALWAYS_ALLOWED_PENDING = [
+  "/dashboard",
+  "/dashboard/settings",
+  "/dashboard/support",
+];
+
+const ALWAYS_ALLOWED_REJECTED = [
+  "/dashboard",
+  "/dashboard/settings",
+  "/dashboard/support",
+];
 
 const NAV_ITEMS = [
   {
@@ -99,7 +161,6 @@ const NAV_ITEMS = [
     label: "Marketplace",
     icon: ShoppingBagIcon,
     activeIcon: ShoppingBagSolid,
-    // Match only the marketplace root, NOT /marketplace/orders
     exact: true,
   },
   {
@@ -126,35 +187,46 @@ const NAV_ITEMS = [
     icon: LifebuoyIcon,
     activeIcon: LifebuoySolid,
   },
-];
+] as const;
 
-const ALWAYS_ALLOWED_PENDING = [
-  "/dashboard",
-  "/dashboard/settings",
-  "/dashboard/support",
-];
+const normaliseStatus = (status?: string): string =>
+  (status || "").trim().toUpperCase();
 
-const ALWAYS_ALLOWED_REJECTED = [
-  "/dashboard",
-  "/dashboard/settings",
-  "/dashboard/support",
-];
-
-const isNavItemVisible = (href: string, status?: string): boolean => {
+const isNavItemVisible = (
+  href: string,
+  status?: string
+): boolean => {
   if (!status) return true;
-  if (ACTIVE_STATUSES.includes(status)) return true;
-  if (PENDING_STATUSES.includes(status)) {
+
+  const normalized = normaliseStatus(status);
+
+  if (ACTIVE_STATUSES.includes(normalized)) return true;
+
+  if (PENDING_STATUSES.includes(normalized)) {
     return ALWAYS_ALLOWED_PENDING.includes(href);
   }
-  if (REJECTED_STATUSES.includes(status)) {
+
+  if (REJECTED_STATUSES.includes(normalized)) {
     return ALWAYS_ALLOWED_REJECTED.includes(href);
   }
+
   return false;
 };
 
-export function Sidebar({ salon, status, onLogout, open, onClose }: SidebarProps) {
+/* -------------------------------------------------------------------------- */
+/* Sidebar                                                                    */
+/* -------------------------------------------------------------------------- */
+
+export function Sidebar({
+  salon,
+  status,
+  onLogout,
+  open,
+  onClose,
+}: SidebarProps) {
   const router = useRouter();
   const pathname = usePathname();
+
   const daysRemaining = getDaysRemaining(salon);
 
   const planName =
@@ -162,179 +234,321 @@ export function Sidebar({ salon, status, onLogout, open, onClose }: SidebarProps
     (salon?.selectedPlanId ? "Active Plan" : "Trial");
 
   const hasSubscription = Boolean(salon?.subscriptionEndDate);
-  const isExpiringSoon = daysRemaining > 0 && daysRemaining <= 7;
 
-  const isActive = (href: string, exact?: boolean) => {
-    if (exact) return pathname === href;
-    // Non-exact: match the href and any descendant, but never match a
-    // sibling longer path that also starts with this prefix. E.g.
-    // "/dashboard/marketplace" should not highlight when on "/dashboard/marketplace/orders".
-    if (pathname === href) return true;
-    return pathname.startsWith(href + "/");
-  };
+  const isExpiringSoon =
+    daysRemaining > 0 && daysRemaining <= 7;
+
+  const normalizedStatus = normaliseStatus(status);
+
+  const isRestricted =
+    PENDING_STATUSES.includes(normalizedStatus) ||
+    REJECTED_STATUSES.includes(normalizedStatus);
 
   const visibleNavItems = NAV_ITEMS.filter((item) =>
     isNavItemVisible(item.href, status)
   );
 
-  const isRestricted =
-    status &&
-    (PENDING_STATUSES.includes(status) || REJECTED_STATUSES.includes(status));
+  const isActive = (href: string, exact?: boolean) => {
+    if (exact) return pathname === href;
+
+    return pathname === href || pathname.startsWith(`${href}/`);
+  };
+
+  const salonInitial =
+    salon?.name?.trim()?.charAt(0).toUpperCase() || "K";
+
+  const salonLocation =
+    salon?.city ||
+    salon?.address ||
+    "Location not added";
+
+  const accountStatus = ACTIVE_STATUSES.includes(normalizedStatus)
+    ? "Salon active"
+    : REJECTED_STATUSES.includes(normalizedStatus)
+      ? "Application declined"
+      : "Application under review";
+
+  const statusDot = ACTIVE_STATUSES.includes(normalizedStatus)
+    ? "bg-[#6F8D68]"
+    : REJECTED_STATUSES.includes(normalizedStatus)
+      ? "bg-[#B96A5B]"
+      : "bg-[#C69A4E]";
 
   return (
     <>
+      {/* Mobile overlay */}
       {open && (
-        <div
-          className="fixed inset-0 bg-black/70 backdrop-blur-sm z-40 md:hidden"
+        <button
+          type="button"
+          aria-label="Close navigation menu"
+          className="fixed inset-0 z-40 bg-[#302719]/35 backdrop-blur-[2px] md:hidden"
           onClick={onClose}
         />
       )}
 
+      {/* Sidebar */}
       <aside
-        className={`fixed top-0 left-0 h-full w-72 z-50 backdrop-blur-2xl bg-white/5 border-r border-white/10 flex flex-col transition-transform duration-300 ${
-          open ? "translate-x-0" : "-translate-x-full md:translate-x-0"
-        }`}
+        className={`
+          fixed left-0 top-0 z-50
+          flex h-[100dvh] w-72 flex-col
+          border-r border-[#D3DDCC]
+          bg-[#E2E8DA]
+          transition-transform duration-300 ease-in-out
+          ${
+            open
+              ? "translate-x-0"
+              : "-translate-x-full md:translate-x-0"
+          }
+        `}
       >
-        {/* Brand */}
-        <div className="flex items-center justify-between h-16 px-6 border-b border-white/[0.06]">
-          <Logo href="/dashboard" />
+        {/* -------------------------------------------------------------- */}
+        {/* Brand                                                          */}
+        {/* -------------------------------------------------------------- */}
+
+        <div className="flex h-[76px] shrink-0 items-center justify-between border-b border-[#D3DDCC] px-5">
+          <div className="flex min-w-0 items-center">
+            <Logo href="/dashboard" />
+          </div>
+
           <button
+            type="button"
             onClick={onClose}
-            className="md:hidden p-1.5 rounded-lg hover:bg-white/5 text-white/50"
             aria-label="Close sidebar"
+            className="flex h-9 w-9 items-center justify-center rounded-xl text-[#61715B] transition-colors hover:bg-white/60 hover:text-[#302719] md:hidden"
           >
-            <XMarkIcon className="w-5 h-5" />
+            <XMarkIcon className="h-5 w-5" />
           </button>
         </div>
 
-        {/* Salon identity */}
-        <div className="px-4 mt-5">
-          <div className="flex items-center gap-3 p-3 rounded-2xl bg-white/5 border border-white/10">
-            <div className="w-10 h-10 rounded-lg bg-white/[0.06] border border-white/[0.08] flex items-center justify-center flex-shrink-0">
-              <span className="text-[15px] font-semibold text-white/90">
-                {(salon?.name?.trim()?.[0] || "K").toUpperCase()}
+        {/* -------------------------------------------------------------- */}
+        {/* Salon profile                                                  */}
+        {/* -------------------------------------------------------------- */}
+
+        <div className="px-3.5 pt-4">
+          <div className="rounded-2xl border border-[#D0DCCB] bg-[#D6E0D1] p-3">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#557A63] text-white shadow-sm">
+                <span className="text-sm font-bold">
+                  {salonInitial}
+                </span>
+              </div>
+
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[13px] font-bold text-[#302719]">
+                  {salon?.name || "Your Salon"}
+                </p>
+
+                <p className="mt-0.5 flex items-center gap-1 truncate text-[10px] text-[#6E7967]">
+                  <MapPinIcon className="h-3 w-3 shrink-0" />
+                  {salonLocation}
+                </p>
+              </div>
+
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-white/60 text-[#71806B]">
+                <ChevronRightIcon className="h-3.5 w-3.5" />
               </span>
             </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-white truncate">
-                {salon?.name || "Your salon"}
-              </p>
-              <p className="text-[11px] text-white/40 truncate">
-                {salon?.city || salon?.address || "No address set"}
-              </p>
+
+            <div className="mt-3 flex items-center gap-2 border-t border-[#C8D4C3] pt-2.5">
+              <span className={`h-1.5 w-1.5 rounded-full ${statusDot}`} />
+
+              <span className="text-[10px] font-medium text-[#65745E]">
+                {accountStatus}
+              </span>
             </div>
           </div>
         </div>
 
-        {/* Plan card — hidden for pending/rejected */}
-        {!isRestricted && (
-          <div className="mx-4 mt-3 p-4 rounded-2xl bg-gradient-to-br from-cyan-500/10 to-purple-500/10 border border-cyan-400/20">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] uppercase tracking-wider text-cyan-300 font-semibold flex items-center gap-1.5">
-                {planName}
-                {planName.toLowerCase() === "trial" && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
-                )}
-              </span>
-              {!hasSubscription ? (
-                <span className="text-[10px] text-white/40 font-medium">
-                  No plan
-                </span>
-              ) : daysRemaining > 0 ? (
-                <span className="text-[10px] text-emerald-400 font-medium">
-                  Active
-                </span>
-              ) : (
-                <span className="text-[10px] text-red-400 font-medium">
-                  Expired
-                </span>
-              )}
-            </div>
+        {/* -------------------------------------------------------------- */}
+        {/* Navigation                                                     */}
+        {/* -------------------------------------------------------------- */}
 
-            <p className="text-xs text-white/60">
-              {!hasSubscription ? (
-                "No active subscription"
-              ) : daysRemaining > 0 ? (
-                <>
-                  <span
-                    className={`font-semibold ${
-                      isExpiringSoon ? "text-amber-400" : "text-white"
-                    }`}
-                  >
-                    {daysRemaining} {daysRemaining === 1 ? "day" : "days"}
-                  </span>{" "}
-                  remaining
-                </>
-              ) : (
-                "Renew to continue"
-              )}
+        <nav className="custom-scrollbar flex-1 overflow-y-auto px-3.5 py-5">
+          <div className="mb-2 px-3">
+            <p className="text-[9px] font-bold uppercase tracking-[0.16em] text-[#819079]">
+              Workspace
             </p>
-
-            {isExpiringSoon && (
-              <p className="text-[10px] text-amber-400/80 mt-1.5">
-                Renews soon — update your plan
-              </p>
-            )}
-
-            <button
-              onClick={() => router.push("/dashboard/subscription")}
-              className="mt-3 w-full text-[11px] font-semibold bg-white/10 hover:bg-white/20 text-white py-2 rounded-lg transition-all"
-            >
-              {!hasSubscription
-                ? "Choose a plan"
-                : planName.toLowerCase() === "trial"
-                ? "Upgrade plan"
-                : "Manage subscription"}
-            </button>
           </div>
-        )}
 
-        {/* Nav */}
-        <nav className="flex-1 overflow-y-auto px-4 py-5 custom-scrollbar">
-          <p className="text-[10px] uppercase tracking-[0.12em] text-white/30 px-3 mb-2">
-            Workspace
-          </p>
-          <ul className="space-y-0.5">
+          <ul className="space-y-1">
             {visibleNavItems.map((item) => {
               const active = isActive(item.href, item.exact);
               const Icon = active ? item.activeIcon : item.icon;
+
               return (
                 <li key={item.href}>
                   <Link
                     href={item.href}
                     onClick={onClose}
-                    className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13px] transition-all group border ${
-                      active
-                        ? "bg-gradient-to-r from-cyan-500/15 to-purple-500/15 text-white border-cyan-400/20"
-                        : "text-white/60 hover:text-white hover:bg-white/5 border-transparent"
-                    }`}
+                    aria-current={active ? "page" : undefined}
+                    className={`
+                      group flex min-h-[42px] items-center gap-3
+                      rounded-xl border px-3
+                      transition-all duration-200
+                      ${
+                        active
+                          ? "border-[#E8D8BD] bg-[#FFF8EB] text-[#80521F] shadow-[0_2px_5px_rgba(48,39,25,0.04)]"
+                          : "border-transparent text-[#65715E] hover:border-[#D0DCCB] hover:bg-white/50 hover:text-[#302719]"
+                      }
+                    `}
                   >
                     <Icon
-                      className={`w-[18px] h-[18px] transition-colors flex-shrink-0 ${
-                        active
-                          ? "text-cyan-400"
-                          : "text-white/40 group-hover:text-cyan-400"
-                      }`}
+                      className={`
+                        h-[17px] w-[17px] shrink-0
+                        ${
+                          active
+                            ? "text-[#9A6426]"
+                            : "text-[#7D8D76] group-hover:text-[#617D5C]"
+                        }
+                      `}
                     />
-                    <span className={active ? "font-medium" : ""}>
+
+                    <span
+                      className={`min-w-0 flex-1 truncate text-[12px] ${
+                        active ? "font-bold" : "font-medium"
+                      }`}
+                    >
                       {item.label}
                     </span>
+
+                    {active && (
+                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#B17B3C]" />
+                    )}
                   </Link>
                 </li>
               );
             })}
           </ul>
+
+          {/* ------------------------------------------------------------ */}
+          {/* Subscription card                                            */}
+          {/* ------------------------------------------------------------ */}
+
+          {!isRestricted && (
+            <div className="mt-6 overflow-hidden rounded-2xl border border-[#EBCBB6] bg-[#F7D8C5] p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#EFB99C] text-[#89543C]">
+                    <CreditCardIcon className="h-4 w-4" />
+                  </div>
+
+                  <span className="truncate text-[11px] font-bold text-[#674532]">
+                    {planName}
+                  </span>
+                </div>
+
+                <span
+                  className={`shrink-0 rounded-full px-2 py-1 text-[8px] font-bold ${
+                    !hasSubscription
+                      ? "bg-white/60 text-[#806C57]"
+                      : daysRemaining > 0
+                        ? "bg-[#E7EFE2] text-[#54734E]"
+                        : "bg-[#F8E9E6] text-[#A34E43]"
+                  }`}
+                >
+                  {!hasSubscription
+                    ? "NO PLAN"
+                    : daysRemaining > 0
+                      ? "ACTIVE"
+                      : "EXPIRED"}
+                </span>
+              </div>
+
+              <div className="mt-3">
+                {!hasSubscription ? (
+                  <p className="text-[10px] leading-relaxed text-[#785B47]">
+                    Choose a subscription to unlock your salon management tools.
+                  </p>
+                ) : daysRemaining > 0 ? (
+                  <>
+                    <p className="text-[10px] text-[#785B47]">
+                      Subscription remaining
+                    </p>
+
+                    <p
+                      className={`mt-0.5 text-2xl font-bold tracking-tight ${
+                        isExpiringSoon
+                          ? "text-[#9B5C36]"
+                          : "text-[#503D2D]"
+                      }`}
+                    >
+                      {daysRemaining}
+                      <span className="ml-1 text-[11px] font-medium">
+                        {daysRemaining === 1 ? "day" : "days"}
+                      </span>
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-[11px] font-semibold text-[#9D4D42]">
+                      Your subscription has expired.
+                    </p>
+
+                    <p className="mt-1 text-[10px] leading-relaxed text-[#785B47]">
+                      Renew your plan to continue using your salon tools.
+                    </p>
+                  </>
+                )}
+              </div>
+
+              {isExpiringSoon && (
+                <p className="mt-2 rounded-lg bg-white/50 px-2.5 py-2 text-[9px] font-semibold text-[#95602F]">
+                  Your subscription is ending soon.
+                </p>
+              )}
+
+              <button
+                type="button"
+                onClick={() => router.push("/dashboard/subscription")}
+                className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-[#D98768] px-3 py-2.5 text-[10px] font-bold text-white transition-colors hover:bg-[#C87558] focus:outline-none focus:ring-2 focus:ring-[#C87558]/40 focus:ring-offset-2 focus:ring-offset-[#F7D8C5]"
+              >
+                {!hasSubscription
+                  ? "Choose a plan"
+                  : planName.toLowerCase() === "trial"
+                    ? "Upgrade plan"
+                    : "Manage subscription"}
+                <ChevronRightIcon className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
+          {/* Restricted account notice */}
+          {isRestricted && (
+            <div className="mt-5 rounded-xl border border-[#D0DCCB] bg-white/50 p-3">
+              <p className="text-[11px] font-bold text-[#596D53]">
+                Limited workspace access
+              </p>
+
+              <p className="mt-1 text-[10px] leading-relaxed text-[#75816E]">
+                Some features will become available once your salon application has been reviewed.
+              </p>
+            </div>
+          )}
         </nav>
 
-        {/* Sign out */}
-        <div className="p-4 border-t border-white/[0.06]">
+        {/* -------------------------------------------------------------- */}
+        {/* Bottom account section                                         */}
+        {/* -------------------------------------------------------------- */}
+
+        <div className="shrink-0 border-t border-[#D3DDCC] px-3.5 py-3">
           <button
+            type="button"
             onClick={onLogout}
-            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13px] text-white/50 hover:text-red-300 hover:bg-red-500/10 transition-all"
+            className="group flex w-full items-center gap-3 rounded-xl border border-transparent px-3 py-2.5 text-left text-[12px] font-semibold text-[#68745F] transition-colors hover:border-[#EBD2CC] hover:bg-[#FBF0ED] hover:text-[#A34E43]"
           >
-            <ArrowRightOnRectangleIcon className="w-[18px] h-[18px]" />
+            <ArrowRightOnRectangleIcon className="h-[17px] w-[17px] shrink-0" />
             <span>Sign out</span>
           </button>
+
+          <div className="mt-2 flex items-center justify-between px-3">
+            <span className="text-[9px] font-bold tracking-[0.12em] text-[#87947F]">
+              KROWNBRAIDS
+            </span>
+
+            <span className="text-[9px] text-[#87947F]">
+              Salon workspace
+            </span>
+          </div>
         </div>
       </aside>
     </>

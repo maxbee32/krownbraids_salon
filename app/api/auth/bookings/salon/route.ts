@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 const BACKEND_URL =
   process.env.BOOKING_SERVICE_URL ||
-  'https://6fbc-82-36-98-104.ngrok-free.app/bookingservice';
+  'https://a2ae-82-36-98-104.ngrok-free.app/bookingservice';
 
 export async function GET(req: NextRequest) {
   try {
