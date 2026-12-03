@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -148,9 +149,11 @@ const mapBackendStatus = (status: string): BookingStatus => {
   if (normalized === "PENDING") return "pending";
   if (normalized === "CONFIRMED") return "confirmed";
   if (normalized === "COMPLETED") return "completed";
+
   if (normalized === "CANCELLED" || normalized === "REJECTED") {
     return "cancelled";
   }
+
   if (normalized === "NO_SHOW") return "no-show";
 
   return "pending";
@@ -167,7 +170,7 @@ const toBackendStatus = (status: BookingStatus): string => {
     case "cancelled":
       return "CANCELLED";
     case "no-show":
-      return "COMPLETED";
+      return "NO_SHOW";
     default:
       return "PENDING";
   }
@@ -893,44 +896,46 @@ function StatCard({
 }) {
   const tones = {
     gold: {
-      icon: "bg-[#F4E8D1] text-[#9A6426]",
-      accent: "bg-[#C69A4E]",
+      background: "bg-[#F8E4D3]",
+      iconBackground: "bg-[#EFA77F]",
     },
     amber: {
-      icon: "bg-[#F8F0E2] text-[#95651F]",
-      accent: "bg-[#C69A4E]",
+      background: "bg-[#F6E7C5]",
+      iconBackground: "bg-[#D9B36D]",
     },
     sage: {
-      icon: "bg-[#EEF4EC] text-[#54765B]",
-      accent: "bg-[#729267]",
+      background: "bg-[#E8EBDD]",
+      iconBackground: "bg-[#A8B99D]",
     },
     neutral: {
-      icon: "bg-[#F4F0E8] text-[#74664F]",
-      accent: "bg-[#A0927C]",
+      background: "bg-[#E5E9E9]",
+      iconBackground: "bg-[#93A9AD]",
     },
   };
 
-  return (
-    <div className="relative overflow-hidden rounded-2xl border border-[#E6DDCA] bg-[#FFFEFB] p-4 shadow-[0_2px_12px_rgba(48,39,25,0.025)] transition hover:border-[#D6B77D]">
-      <div
-        className={`absolute bottom-0 left-0 top-0 w-[3px] ${tones[tone].accent}`}
-      />
+  const style = tones[tone];
 
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#81745F]">
-          {label}
-        </p>
+  return (
+    <div
+      className={`group relative overflow-hidden rounded-2xl border border-black/[0.04] ${style.background} p-4 transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_10px_25px_rgba(48,39,25,0.08)]`}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#74664F]">
+            {label}
+          </p>
+
+          <p className="mt-3 break-words text-2xl font-bold tracking-tight text-[#302719]">
+            {value}
+          </p>
+        </div>
 
         <div
-          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${tones[tone].icon}`}
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${style.iconBackground} text-white shadow-sm transition-transform duration-300 group-hover:rotate-6 group-hover:scale-105`}
         >
-          <Icon className="h-[18px] w-[18px]" />
+          <Icon className="h-5 w-5" />
         </div>
       </div>
-
-      <p className="mt-3 break-words text-2xl font-bold tracking-tight text-[#302719]">
-        {value}
-      </p>
     </div>
   );
 }
@@ -951,7 +956,6 @@ function BookingRow({
   onStatusChange: (id: string, status: BookingStatus) => void;
 }) {
   const meta = STATUS_META[booking.status];
-  const StatusIcon = meta.icon;
 
   const showDate = viewMode === "upcoming" && !isToday(booking.date);
 
@@ -1292,7 +1296,7 @@ function BookingDetailsModal({
         throw new Error(data.error ?? "Invalid code");
       }
 
-      onRefresh();
+      await onRefresh();
       onClose();
     } catch (err) {
       setOtpError(

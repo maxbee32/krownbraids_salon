@@ -139,7 +139,7 @@ export default function LoginPage() {
             <div className="mt-20">
 
               <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#D6B77D]/30 bg-[#D6B77D]/10 px-4 py-2 text-xs font-semibold tracking-wide text-[#E9D9A9]">
-                <SparklesIcon className="h-4 w-4" />
+                <BuildingStorefrontIcon className="h-4 w-4" />
                 YOUR SALON MANAGEMENT PLATFORM
               </div>
 
@@ -242,7 +242,7 @@ export default function LoginPage() {
           <div className="mb-9">
 
             <div className="mb-4 inline-flex items-center gap-2 rounded-full bg-[#F4EBD8] px-3 py-1.5 text-xs font-semibold text-[#80551F]">
-              <SparklesIcon className="h-4 w-4" />
+              <BuildingStorefrontIcon className="h-4 w-4" />
               YOUR BUSINESS AWAITS
             </div>
 

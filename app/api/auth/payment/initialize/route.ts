@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 
 const PAYMENT_SERVICE_URL =
   process.env.PAYMENT_SERVICE_URL ||
-  "https://a2ae-82-36-98-104.ngrok-free.app/pservice";
+  "https://75e6-82-36-98-104.ngrok-free.app/pservice";
 
 export async function POST(request: Request) {
   try {

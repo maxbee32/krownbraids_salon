@@ -1,4 +1,3 @@
-
 "use client";
 
 import {
@@ -201,6 +200,7 @@ const secondaryButton =
 
 export default function ServicesPage() {
   const router = useRouter();
+
   const { incrementServiceCount, decrementServiceCount } = useServiceContext();
 
   const objectUrlsRef = useRef<string[]>([]);
@@ -223,13 +223,16 @@ export default function ServicesPage() {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<string | null>(
     null
   );
+
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [showFilters, setShowFilters] = useState(false);
 
   const [imagePreview, setImagePreview] = useState<string[]>([]);
+
   const [showUpgradePrompt, setShowUpgradePrompt] = useState<string | null>(
     null
   );
+
   const [removedImageUrls, setRemovedImageUrls] = useState<string[]>([]);
 
   const [formData, setFormData] = useState<ServiceFormData>(EMPTY_FORM);
@@ -266,12 +269,15 @@ export default function ServicesPage() {
         case "name":
           comparison = a.name.localeCompare(b.name);
           break;
+
         case "amount":
           comparison = a.amount - b.amount;
           break;
+
         case "durationMinutes":
           comparison = a.durationMinutes - b.durationMinutes;
           break;
+
         case "createdAt":
           comparison =
             new Date(a.createdAt).getTime() -
@@ -286,6 +292,7 @@ export default function ServicesPage() {
   }, [services, searchTerm, filterStatus, sortBy, sortOrder]);
 
   const activeCount = services.filter((service) => service.isActive).length;
+
   const inactiveCount = services.length - activeCount;
 
   const averagePrice =
@@ -366,11 +373,13 @@ export default function ServicesPage() {
     if (match) return match[1];
 
     const parts = url.split("/");
+
     return parts[parts.length - 1] || url;
   };
 
   const revokeObjectUrls = () => {
     objectUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+
     objectUrlsRef.current = [];
   };
 
@@ -392,7 +401,9 @@ export default function ServicesPage() {
       setSuccessMessage(null);
       setError(null);
       setRemovedImageUrls([]);
+
       revokeObjectUrls();
+
       setImagePreview([]);
     };
 
@@ -410,16 +421,18 @@ export default function ServicesPage() {
   useEffect(() => {
     fetchSalonAndServices();
     fetchCategories();
+
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   /* ------------------------------------------------------------------------ */
-  /* Fetch                                                                    */
+  /* Fetch categories                                                         */
   /* ------------------------------------------------------------------------ */
 
   const fetchCategories = async () => {
     try {
       const token = localStorage.getItem("adminToken");
+
       if (!token) return;
 
       const response = await fetch("/api/auth/categories?active=true", {
@@ -430,12 +443,17 @@ export default function ServicesPage() {
 
       if (response.ok) {
         const data = await response.json();
+
         setCategories(Array.isArray(data) ? data : []);
       }
     } catch (err) {
       console.error("Error fetching categories:", err);
     }
   };
+
+  /* ------------------------------------------------------------------------ */
+  /* Fetch salon and services                                                 */
+  /* ------------------------------------------------------------------------ */
 
   const fetchSalonAndServices = async () => {
     setLoading(true);
@@ -463,6 +481,7 @@ export default function ServicesPage() {
       }
 
       const salonData = await salonResponse.json();
+
       const salonId = salonData.salonId || salonData.id;
 
       if (!salonId) {
@@ -481,6 +500,7 @@ export default function ServicesPage() {
 
       if (detailsResponse.ok) {
         const details = await detailsResponse.json();
+
         setSalon(details.data || details);
       }
 
@@ -510,6 +530,7 @@ export default function ServicesPage() {
       }
     } catch (err) {
       console.error("Error fetching data:", err);
+
       setError(
         err instanceof Error ? err.message : "Failed to load services"
       );
@@ -533,6 +554,7 @@ export default function ServicesPage() {
         setShowUpgradePrompt(
           `Your current subscription plan limits you to ${max} services. Please upgrade to add more.`
         );
+
         return;
       }
     }
@@ -563,7 +585,9 @@ export default function ServicesPage() {
       setImagePreview(service.serviceImages || []);
     } else {
       setEditingService(null);
+
       setFormData({ ...EMPTY_FORM, images: [] });
+
       setImagePreview([]);
     }
 
@@ -576,7 +600,9 @@ export default function ServicesPage() {
     setError(null);
     setImagePreview([]);
     setRemovedImageUrls([]);
+
     setFormData({ ...EMPTY_FORM, images: [] });
+
     revokeObjectUrls();
   };
 
@@ -590,11 +616,14 @@ export default function ServicesPage() {
     if (!files?.length) return;
 
     const selectedFiles = Array.from(files);
+
     const remainingSlots = Math.max(0, 5 - imagePreview.length);
 
     if (remainingSlots === 0) {
       setError("You can upload a maximum of 5 images.");
+
       event.target.value = "";
+
       return;
     }
 
@@ -602,7 +631,9 @@ export default function ServicesPage() {
 
     const previews = acceptedFiles.map((file) => {
       const url = URL.createObjectURL(file);
+
       objectUrlsRef.current.push(url);
+
       return url;
     });
 
@@ -640,6 +671,7 @@ export default function ServicesPage() {
       }));
 
       URL.revokeObjectURL(target);
+
       objectUrlsRef.current = objectUrlsRef.current.filter(
         (url) => url !== target
       );
@@ -656,36 +688,46 @@ export default function ServicesPage() {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+
     setIsSubmitting(true);
     setError(null);
 
     try {
       const token = localStorage.getItem("adminToken");
 
-      if (!token) throw new Error("Not authenticated");
+      if (!token) {
+        throw new Error("Not authenticated");
+      }
 
       const salonId = salon?.id;
 
-      if (!salonId) throw new Error("Salon not found");
+      if (!salonId) {
+        throw new Error("Salon not found");
+      }
 
       const hasNewImages = formData.images.length > 0;
       const hasRemovals = removedImageUrls.length > 0;
+
       const needsMultipart = hasNewImages || hasRemovals;
 
       const serviceData: Record<string, unknown> = {
         name: formData.name,
         description: formData.description || "",
         category: formData.category,
+
         amount:
           typeof formData.amount === "string"
             ? parseFloat(formData.amount)
             : formData.amount,
+
         durationMinutes: formData.durationMinutes,
         isActive: formData.isActive,
         termsAndConditions: formData.termsAndConditions || "",
+
         tags: formData.tags
           ? formData.tags.split(",").map((tag) => tag.trim())
           : [],
+
         availability: formData.availability || "Available",
         isFeatured: formData.isFeatured,
         requiresBooking: formData.requiresBooking,
@@ -711,6 +753,7 @@ export default function ServicesPage() {
       }
 
       let body: BodyInit;
+
       const headers: Record<string, string> = {
         Authorization: `Bearer ${token}`,
       };
@@ -733,6 +776,7 @@ export default function ServicesPage() {
         body = formDataPayload;
       } else {
         headers["Content-Type"] = "application/json";
+
         body = JSON.stringify(serviceData);
       }
 
@@ -765,6 +809,7 @@ export default function ServicesPage() {
         setSuccessMessage("Service updated successfully.");
       } else {
         setServices((previous) => [saved, ...previous]);
+
         incrementServiceCount();
 
         setSuccessMessage("Service created successfully.");
@@ -803,7 +848,9 @@ export default function ServicesPage() {
 
       const token = localStorage.getItem("adminToken");
 
-      if (!token) throw new Error("Not authenticated");
+      if (!token) {
+        throw new Error("Not authenticated");
+      }
 
       const response = await fetch(`/api/auth/services/${serviceId}`, {
         method: "DELETE",
@@ -826,7 +873,9 @@ export default function ServicesPage() {
       );
 
       decrementServiceCount();
+
       setShowDeleteConfirm(null);
+
       setSuccessMessage("Service deleted successfully.");
 
       window.setTimeout(() => setSuccessMessage(null), 3000);
@@ -914,6 +963,7 @@ export default function ServicesPage() {
     if (minutes < 60) return `${minutes} min`;
 
     const hours = Math.floor(minutes / 60);
+
     const remainingMinutes = minutes % 60;
 
     return remainingMinutes > 0
@@ -944,6 +994,7 @@ export default function ServicesPage() {
       <div className="flex min-h-[420px] items-center justify-center">
         <div className="text-center">
           <div className="mx-auto h-11 w-11 animate-spin rounded-full border-[3px] border-[#E9DFC9] border-t-[#9A6426]" />
+
           <p className="mt-4 text-sm font-medium text-[#81745F]">
             Loading your services...
           </p>
@@ -959,10 +1010,12 @@ export default function ServicesPage() {
   return (
     <div className="space-y-6 pb-8">
       {/* Page heading */}
+
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="mb-1 flex items-center gap-2">
             <span className="h-1.5 w-1.5 rounded-full bg-[#B88A4A]" />
+
             <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#9A6426]">
               Salon management
             </p>
@@ -989,12 +1042,15 @@ export default function ServicesPage() {
       </div>
 
       {/* Success message */}
+
       {successMessage && (
         <div className="flex items-center gap-3 rounded-xl border border-[#DCE8D8] bg-[#F0F5ED] px-4 py-3">
           <CheckCircleIcon className="h-5 w-5 shrink-0 text-[#54765B]" />
+
           <p className="text-sm font-medium text-[#49664F]">
             {successMessage}
           </p>
+
           <button
             onClick={() => setSuccessMessage(null)}
             className="ml-auto rounded-lg p-1 text-[#54765B] transition hover:bg-[#E2ECDD]"
@@ -1006,10 +1062,13 @@ export default function ServicesPage() {
       )}
 
       {/* Error message */}
+
       {error && !showModal && (
         <div className="flex items-center gap-3 rounded-xl border border-[#F0DCD5] bg-[#FAF0EC] px-4 py-3">
           <ExclamationTriangleIcon className="h-5 w-5 shrink-0 text-[#A24D42]" />
+
           <p className="text-sm text-[#93483E]">{error}</p>
+
           <button
             onClick={() => setError(null)}
             className="ml-auto rounded-lg p-1 text-[#A24D42] transition hover:bg-[#F5E2DC]"
@@ -1021,6 +1080,7 @@ export default function ServicesPage() {
       )}
 
       {/* Overview statistics */}
+
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard
           label="Total services"
@@ -1056,6 +1116,7 @@ export default function ServicesPage() {
       </div>
 
       {/* Search and filter controls */}
+
       <section className="rounded-2xl border border-[#E6DDCA] bg-[#FFFEFB] p-4 shadow-[0_2px_12px_rgba(72,54,25,0.035)]">
         <div className="flex flex-col gap-3 sm:flex-row">
           <div className="relative flex-1">
@@ -1079,7 +1140,9 @@ export default function ServicesPage() {
             }`}
           >
             <AdjustmentsHorizontalIcon className="h-4 w-4" />
+
             Filters
+
             {showFilters ? (
               <ChevronUpIcon className="h-4 w-4" />
             ) : (
@@ -1089,6 +1152,7 @@ export default function ServicesPage() {
         </div>
 
         {/* Filter panel */}
+
         {showFilters && (
           <div className="mt-4 border-t border-[#EEE7D9] pt-4">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto]">
@@ -1168,11 +1232,13 @@ export default function ServicesPage() {
       </section>
 
       {/* Results heading */}
+
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-base font-bold text-[#302719]">
             Your service catalogue
           </h2>
+
           <p className="mt-0.5 text-xs text-[#8B7D67]">
             {filteredServices.length} service
             {filteredServices.length !== 1 ? "s" : ""} displayed
@@ -1190,34 +1256,38 @@ export default function ServicesPage() {
       </div>
 
       {/* Services grid */}
-{filteredServices.length === 0 ? (
-  <EmptyState
-    hasSearch={Boolean(searchTerm || filterStatus !== "all")}
-    onAdd={() => handleOpenModal()}
-    onReset={resetFilters}
-  />
-) : (
-  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
-    {filteredServices.map((service, index) => (
-      <ServiceCard
-        key={service.id}
-        service={service}
-        theme={SERVICE_CARD_THEMES[index % SERVICE_CARD_THEMES.length]}
-        showDeleteConfirm={showDeleteConfirm}
-        onEdit={() => handleOpenModal(service)}
-        onToggle={() => handleToggleStatus(service.id)}
-        onDeleteRequest={() => setShowDeleteConfirm(service.id)}
-        onDeleteCancel={() => setShowDeleteConfirm(null)}
-        onDeleteConfirm={() => handleDelete(service.id)}
-        formatCurrency={formatCurrency}
-        formatDuration={formatDuration}
-        formatDate={formatDate}
-      />
-    ))}
-  </div>
-)}
+
+      {filteredServices.length === 0 ? (
+        <EmptyState
+          hasSearch={Boolean(searchTerm || filterStatus !== "all")}
+          onAdd={() => handleOpenModal()}
+          onReset={resetFilters}
+        />
+      ) : (
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
+          {filteredServices.map((service, index) => (
+            <ServiceCard
+              key={service.id}
+              service={service}
+              theme={
+                SERVICE_CARD_THEMES[index % SERVICE_CARD_THEMES.length]
+              }
+              showDeleteConfirm={showDeleteConfirm}
+              onEdit={() => handleOpenModal(service)}
+              onToggle={() => handleToggleStatus(service.id)}
+              onDeleteRequest={() => setShowDeleteConfirm(service.id)}
+              onDeleteCancel={() => setShowDeleteConfirm(null)}
+              onDeleteConfirm={() => handleDelete(service.id)}
+              formatCurrency={formatCurrency}
+              formatDuration={formatDuration}
+              formatDate={formatDate}
+            />
+          ))}
+        </div>
+      )}
 
       {/* Upgrade prompt */}
+
       {showUpgradePrompt && (
         <UpgradeModal
           message={showUpgradePrompt}
@@ -1230,6 +1300,7 @@ export default function ServicesPage() {
       )}
 
       {/* Add / edit service modal */}
+
       {showModal && (
         <ServiceModal
           editingService={editingService}
@@ -1268,50 +1339,66 @@ function StatCard({
 }) {
   const tones = {
     gold: {
-      icon: "bg-[#F8F0E2] text-[#9A6426]",
-      value: "text-[#302719]",
+      background: "bg-[#F6E7C5]",
+      border: "border-[#E9D5A8]",
+      iconBackground: "bg-[#D9B36D]",
+      text: "text-[#66502E]",
+      muted: "text-[#917B56]",
     },
     sage: {
-      icon: "bg-[#EEF4EC] text-[#54765B]",
-      value: "text-[#54765B]",
+      background: "bg-[#E8EBDD]",
+      border: "border-[#CFD9C5]",
+      iconBackground: "bg-[#A8B99D]",
+      text: "text-[#45533D]",
+      muted: "text-[#78846E]",
     },
     neutral: {
-      icon: "bg-[#F3F0E9] text-[#81745F]",
-      value: "text-[#62543E]",
+      background: "bg-[#E5E9E9]",
+      border: "border-[#C9D4D5]",
+      iconBackground: "bg-[#93A9AD]",
+      text: "text-[#43585C]",
+      muted: "text-[#74878A]",
     },
     peach: {
-      icon: "bg-[#FAEEE8] text-[#A66A4E]",
-      value: "text-[#302719]",
+      background: "bg-[#F8E4D3]",
+      border: "border-[#EFC9AE]",
+      iconBackground: "bg-[#EFA77F]",
+      text: "text-[#684936]",
+      muted: "text-[#92715C]",
     },
   };
 
   const style = tones[tone];
 
   return (
-    <div className="rounded-2xl border border-[#E6DDCA] bg-[#FFFEFB] p-4 shadow-[0_2px_12px_rgba(72,54,25,0.035)] transition hover:border-[#D9C7A7]">
-      <div className="flex items-start justify-between gap-2">
-        <div
-          className={`flex h-9 w-9 items-center justify-center rounded-xl ${style.icon}`}
-        >
-          <Icon className="h-[18px] w-[18px]" />
+    <div
+      className={`group relative overflow-hidden rounded-2xl border ${style.border} ${style.background} p-4 transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_10px_25px_rgba(48,39,25,0.08)]`}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p
+            className={`text-[10px] font-bold uppercase tracking-[0.1em] ${style.muted}`}
+          >
+            {label}
+          </p>
+
+          <p
+            className={`mt-3 break-words text-2xl font-bold tracking-tight ${style.text}`}
+          >
+            {value}
+          </p>
+
+          <p className={`mt-1 text-[10px] ${style.muted}`}>
+            {description}
+          </p>
         </div>
 
-        <span className="hidden rounded-full bg-[#F8F5EF] px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-[#9A8B74] sm:inline-block">
-          Overview
-        </span>
+        <div
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${style.iconBackground} text-white shadow-sm transition-transform duration-300 group-hover:rotate-6 group-hover:scale-105`}
+        >
+          <Icon className="h-5 w-5" />
+        </div>
       </div>
-
-      <p className={`mt-4 text-xl font-bold tracking-tight sm:text-2xl ${style.value}`}>
-        {value}
-      </p>
-
-      <p className="mt-1 text-xs font-semibold text-[#554832]">
-        {label}
-      </p>
-
-      <p className="mt-1 text-[10px] text-[#A0937E]">
-        {description}
-      </p>
     </div>
   );
 }
@@ -1364,7 +1451,6 @@ function EmptyState({
 /* Service card                                                               */
 /* -------------------------------------------------------------------------- */
 
-
 function ServiceCard({
   service,
   theme,
@@ -1393,6 +1479,7 @@ function ServiceCard({
   const [imageIndex, setImageIndex] = useState(0);
 
   const images = service.serviceImages || [];
+
   const hasImages = images.length > 0;
 
   return (
@@ -1407,7 +1494,10 @@ function ServiceCard({
       `}
     >
       {/* Header */}
-      <div className={`flex items-start justify-between gap-3 border-b ${theme.divider} px-5 py-4`}>
+
+      <div
+        className={`flex items-start justify-between gap-3 border-b ${theme.divider} px-5 py-4`}
+      >
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className={`truncate text-sm font-bold ${theme.text}`}>
@@ -1415,7 +1505,9 @@ function ServiceCard({
             </h3>
 
             {service.isFeatured && (
-              <span className={`inline-flex items-center gap-1 rounded-md ${theme.soft} px-2 py-1 text-[9px] font-bold ${theme.accentText}`}>
+              <span
+                className={`inline-flex items-center gap-1 rounded-md ${theme.soft} px-2 py-1 text-[9px] font-bold ${theme.accentText}`}
+              >
                 <StarIcon className="h-3 w-3" />
                 Featured
               </span>
@@ -1432,7 +1524,9 @@ function ServiceCard({
             onClick={onToggle}
             className={`rounded-lg p-2 ${theme.muted} transition hover:bg-white/70`}
             title={service.isActive ? "Deactivate service" : "Activate service"}
-            aria-label={service.isActive ? "Deactivate service" : "Activate service"}
+            aria-label={
+              service.isActive ? "Deactivate service" : "Activate service"
+            }
           >
             {service.isActive ? (
               <EyeIcon className="h-4 w-4" />
@@ -1462,7 +1556,10 @@ function ServiceCard({
       </div>
 
       {/* Image */}
-      <div className={`relative mx-5 mt-4 h-40 overflow-hidden rounded-xl border ${theme.panelBorder} ${theme.panel}`}>
+
+      <div
+        className={`relative mx-5 mt-4 h-40 overflow-hidden rounded-xl border ${theme.panelBorder} ${theme.panel}`}
+      >
         {hasImages ? (
           <>
             <img
@@ -1497,11 +1594,15 @@ function ServiceCard({
           </>
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-2">
-            <div className={`flex h-11 w-11 items-center justify-center rounded-xl border ${theme.panelBorder} bg-white/80`}>
+            <div
+              className={`flex h-11 w-11 items-center justify-center rounded-xl border ${theme.panelBorder} bg-white/80`}
+            >
               <PhotoIcon className={`h-5 w-5 ${theme.muted}`} />
             </div>
 
-            <span className={`text-[10px] font-semibold uppercase tracking-wider ${theme.muted}`}>
+            <span
+              className={`text-[10px] font-semibold uppercase tracking-wider ${theme.muted}`}
+            >
               No service image
             </span>
           </div>
@@ -1509,6 +1610,7 @@ function ServiceCard({
       </div>
 
       {/* Main content */}
+
       <div className="p-5">
         <p className={`min-h-[40px] text-xs leading-5 ${theme.muted}`}>
           {service.description ||
@@ -1516,14 +1618,21 @@ function ServiceCard({
         </p>
 
         {/* Price and duration */}
+
         <div className="mt-4 grid grid-cols-2 gap-3">
-          <div className={`rounded-xl border ${theme.panelBorder} ${theme.panel} p-3`}>
+          <div
+            className={`rounded-xl border ${theme.panelBorder} ${theme.panel} p-3`}
+          >
             <div className="flex items-center gap-2">
-              <div className={`flex h-7 w-7 items-center justify-center rounded-lg ${theme.icon}`}>
+              <div
+                className={`flex h-7 w-7 items-center justify-center rounded-lg ${theme.icon}`}
+              >
                 <CurrencyPoundIcon className="h-3.5 w-3.5" />
               </div>
 
-              <span className={`text-[10px] font-semibold uppercase tracking-wide ${theme.muted}`}>
+              <span
+                className={`text-[10px] font-semibold uppercase tracking-wide ${theme.muted}`}
+              >
                 Price
               </span>
             </div>
@@ -1533,13 +1642,19 @@ function ServiceCard({
             </p>
           </div>
 
-          <div className={`rounded-xl border ${theme.panelBorder} ${theme.panel} p-3`}>
+          <div
+            className={`rounded-xl border ${theme.panelBorder} ${theme.panel} p-3`}
+          >
             <div className="flex items-center gap-2">
-              <div className={`flex h-7 w-7 items-center justify-center rounded-lg ${theme.icon}`}>
+              <div
+                className={`flex h-7 w-7 items-center justify-center rounded-lg ${theme.icon}`}
+              >
                 <ClockIcon className="h-3.5 w-3.5" />
               </div>
 
-              <span className={`text-[10px] font-semibold uppercase tracking-wide ${theme.muted}`}>
+              <span
+                className={`text-[10px] font-semibold uppercase tracking-wide ${theme.muted}`}
+              >
                 Duration
               </span>
             </div>
@@ -1551,6 +1666,7 @@ function ServiceCard({
         </div>
 
         {/* Service attributes */}
+
         <div className="mt-4 flex flex-wrap gap-2">
           <span
             className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[10px] font-semibold ${
@@ -1560,17 +1676,21 @@ function ServiceCard({
             }`}
           >
             <CalendarDaysIcon className="h-3 w-3" />
+
             {service.requiresBooking ? "Booking required" : "Walk-ins allowed"}
           </span>
 
           {service.availability && (
-            <span className={`rounded-lg ${theme.soft} px-2.5 py-1.5 text-[10px] font-semibold ${theme.accentText}`}>
+            <span
+              className={`rounded-lg ${theme.soft} px-2.5 py-1.5 text-[10px] font-semibold ${theme.accentText}`}
+            >
               {service.availability}
             </span>
           )}
         </div>
 
         {/* Tags */}
+
         {service.tags?.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-1.5">
             {service.tags.slice(0, 3).map((tag, index) => (
@@ -1583,7 +1703,9 @@ function ServiceCard({
             ))}
 
             {service.tags.length > 3 && (
-              <span className={`rounded-md border px-2 py-1 text-[10px] ${theme.tag}`}>
+              <span
+                className={`rounded-md border px-2 py-1 text-[10px] ${theme.tag}`}
+              >
                 +{service.tags.length - 3}
               </span>
             )}
@@ -1591,7 +1713,10 @@ function ServiceCard({
         )}
 
         {/* Footer */}
-        <div className={`mt-5 flex items-center justify-between border-t ${theme.divider} pt-4`}>
+
+        <div
+          className={`mt-5 flex items-center justify-between border-t ${theme.divider} pt-4`}
+        >
           <span
             className={`inline-flex items-center gap-2 rounded-full border px-2.5 py-1.5 text-[10px] font-semibold ${
               service.isActive
@@ -1604,16 +1729,21 @@ function ServiceCard({
                 service.isActive ? "bg-[#6E966F]" : "bg-[#A99D88]"
               }`}
             />
+
             {service.isActive ? "Active" : "Inactive"}
           </span>
 
-          <span className={`inline-flex items-center gap-1.5 text-[10px] ${theme.muted}`}>
+          <span
+            className={`inline-flex items-center gap-1.5 text-[10px] ${theme.muted}`}
+          >
             <CalendarIcon className="h-3.5 w-3.5" />
+
             Added {formatDate(service.createdAt)}
           </span>
         </div>
 
         {/* Delete confirmation */}
+
         {showDeleteConfirm === service.id && (
           <div className="mt-4 rounded-xl border border-[#F0DCD5] bg-[#FAF0EC] p-3">
             <div className="flex items-start gap-2">
@@ -1625,7 +1755,8 @@ function ServiceCard({
                 </p>
 
                 <p className="mt-1 text-xs text-[#A16B61]">
-                  &quot;{service.name}&quot; will be removed from your catalogue.
+                  &quot;{service.name}&quot; will be removed from your
+                  catalogue.
                 </p>
               </div>
             </div>
@@ -1741,6 +1872,7 @@ function ServiceModal({
     <div className="fixed inset-0 z-[100] flex items-end justify-center bg-[#302719]/50 p-0 backdrop-blur-sm sm:items-center sm:p-4">
       <div className="flex max-h-[94vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-[#E6DDCA] bg-[#FFFEFB] shadow-[0_24px_70px_rgba(48,39,25,0.22)] sm:rounded-2xl">
         {/* Modal header */}
+
         <div className="flex shrink-0 items-center justify-between border-b border-[#EEE7D9] bg-[#FFFEFB] px-5 py-4 sm:px-6">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#9A6426]">
@@ -1767,11 +1899,13 @@ function ServiceModal({
         </div>
 
         {/* Modal body */}
+
         <form
           onSubmit={onSubmit}
           className="min-h-0 flex-1 space-y-6 overflow-y-auto p-5 sm:p-6"
         >
           {/* Basic details */}
+
           <section>
             <SectionHeading
               number="01"
@@ -1851,6 +1985,7 @@ function ServiceModal({
           <div className="border-t border-[#EEE7D9]" />
 
           {/* Pricing and duration */}
+
           <section>
             <SectionHeading
               number="02"
@@ -1908,6 +2043,7 @@ function ServiceModal({
           <div className="border-t border-[#EEE7D9]" />
 
           {/* Availability */}
+
           <section>
             <SectionHeading
               number="03"
@@ -1958,6 +2094,7 @@ function ServiceModal({
           <div className="border-t border-[#EEE7D9]" />
 
           {/* Terms */}
+
           <section>
             <SectionHeading
               number="04"
@@ -1983,6 +2120,7 @@ function ServiceModal({
           <div className="border-t border-[#EEE7D9]" />
 
           {/* Images */}
+
           <section>
             <SectionHeading
               number="05"
@@ -2033,19 +2171,23 @@ function ServiceModal({
             </div>
 
             <p className="mt-2 text-[11px] text-[#A0937E]">
-              Upload up to 5 images. Supported image formats are accepted by your browser.
+              Upload up to 5 images. Supported image formats are accepted by
+              your browser.
             </p>
           </section>
 
           {/* Error */}
+
           {error && (
             <div className="flex items-start gap-2 rounded-xl border border-[#F0DCD5] bg-[#FAF0EC] p-3">
               <ExclamationTriangleIcon className="mt-0.5 h-4 w-4 shrink-0 text-[#A24D42]" />
+
               <p className="text-sm text-[#93483E]">{error}</p>
             </div>
           )}
 
           {/* Form actions */}
+
           <div className="flex flex-col-reverse gap-2 border-t border-[#EEE7D9] pt-5 sm:flex-row sm:justify-end">
             <button
               type="button"
@@ -2101,6 +2243,7 @@ function SectionHeading({
 
       <div>
         <h3 className="text-sm font-bold text-[#302719]">{title}</h3>
+
         <p className="mt-0.5 text-xs text-[#81745F]">{description}</p>
       </div>
     </div>

@@ -2,7 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 const BACKEND_URL =
-  'https://a2ae-82-36-98-104.ngrok-free.app/nservice/api/v1/auth/notifications';
+  'https://75e6-82-36-98-104.ngrok-free.app/nservice/api/v1/auth/notifications';
 
 export async function PATCH(
   request: NextRequest,

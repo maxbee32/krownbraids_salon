@@ -262,7 +262,7 @@ export default function ForgotPasswordPage() {
                   </div>
 
                   <div className="mb-4 inline-flex items-center gap-2 rounded-full bg-[#F4EBD8] px-3 py-1.5 text-xs font-semibold text-[#80551F]">
-                    <SparklesIcon className="h-4 w-4" />
+                    <LockClosedIcon className="h-4 w-4" />
                     ACCOUNT RECOVERY
                   </div>
 

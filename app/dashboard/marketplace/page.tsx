@@ -2270,6 +2270,7 @@ function Field({
 /* STRIPE CHECKOUT MODAL                                               */
 /* ================================================================== */
 
+
 function MarketplaceCheckoutModal({
   session,
   onClose,
@@ -2282,6 +2283,10 @@ function MarketplaceCheckoutModal({
   const [mounted, setMounted] = useState(false);
   const [paid, setPaid] = useState(false);
   const [finalising, setFinalising] = useState(false);
+  const [verificationError, setVerificationError] =
+    useState<string | null>(null);
+
+  const [completed, setCompleted] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -2297,7 +2302,7 @@ function MarketplaceCheckoutModal({
   }, []);
 
   useEffect(() => {
-    if (paid) return;
+    if (paid || finalising) return;
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -2307,40 +2312,68 @@ function MarketplaceCheckoutModal({
 
     return () =>
       window.removeEventListener("keydown", onKey);
-  }, [paid, onClose]);
+  }, [paid, finalising, onClose]);
 
   const pollForActivation = async () => {
+    if (finalising || completed) return;
+
     setFinalising(true);
+    setVerificationError(null);
 
-    for (let i = 0; i < 20; i++) {
-      try {
-        const r = await fetch(
-          `/api/auth/stripe/verify/${session.sessionId}`,
-          {
-            cache: "no-store",
+    try {
+      for (let i = 0; i < 30; i++) {
+        try {
+          const response = await fetch(
+            `/api/auth/stripe/verify/${encodeURIComponent(
+              session.sessionId
+            )}`,
+            {
+              method: "GET",
+              cache: "no-store",
+            }
+          );
+
+          const data = await response.json().catch(() => ({}));
+
+          if (response.ok) {
+            const isMarketplaceOrder =
+              data.userType === "SALON_MARKETPLACE";
+
+            const isPaid =
+              data.orderStatus === "PAID" ||
+              (isMarketplaceOrder && data.status === "PAID");
+
+            if (isPaid) {
+              setCompleted(true);
+              onComplete();
+              return;
+            }
+
+            if (
+              data.stripeStatus &&
+              data.stripeStatus !== "paid" &&
+              data.stripeStatus !== "no_payment_required"
+            ) {
+              throw new Error(
+                "Stripe has not confirmed your payment yet."
+              );
+            }
           }
-        );
-
-        if (r.ok) {
-          const d = await r.json();
-
-          if (
-            d.status === "SUCCESS" ||
-            d.status === "PAID"
-          ) {
-            onComplete();
-            return;
-          }
+        } catch (error) {
+          console.error("Marketplace verification attempt failed:", error);
         }
-      } catch {
-        // Ignore temporary verification errors.
+
+        await new Promise((resolve) =>
+          setTimeout(resolve, 1000)
+        );
       }
 
-      await new Promise((res) => setTimeout(res, 1000));
+      setVerificationError(
+        "Your payment may have been received, but we could not confirm your order yet. Please check your orders before attempting another payment."
+      );
+    } finally {
+      setFinalising(false);
     }
-
-    setFinalising(false);
-    onComplete();
   };
 
   if (!mounted) return null;
@@ -2353,7 +2386,6 @@ function MarketplaceCheckoutModal({
       aria-labelledby="checkout-modal-title"
     >
       <div className="flex max-h-[100dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-[28px] border border-[#EAE2D8] bg-[#FCFAF7] shadow-2xl sm:my-8 sm:max-h-[calc(100dvh-2rem)] sm:rounded-[28px]">
-        {/* Header */}
 
         <div className="flex flex-shrink-0 items-start justify-between gap-4 border-b border-[#EAE2D8] bg-white px-5 py-4 sm:px-6">
           <div className="min-w-0">
@@ -2375,7 +2407,7 @@ function MarketplaceCheckoutModal({
 
           <button
             onClick={onClose}
-            disabled={paid || finalising}
+            disabled={finalising || completed}
             className="rounded-xl p-2.5 text-[#998A7D] transition-colors hover:bg-[#F1EAE2] hover:text-[#49392F] disabled:cursor-not-allowed disabled:opacity-40"
             aria-label="Close checkout"
           >
@@ -2383,9 +2415,8 @@ function MarketplaceCheckoutModal({
           </button>
         </div>
 
-        {/* Checkout */}
-
         <div className="custom-scrollbar relative flex-1 overflow-y-auto bg-white p-4 sm:p-5">
+
           <EmbeddedCheckoutProvider
             key={session.clientSecret}
             stripe={stripePromise}
@@ -2400,24 +2431,49 @@ function MarketplaceCheckoutModal({
             <EmbeddedCheckout />
           </EmbeddedCheckoutProvider>
 
-          {(paid || finalising) && (
+          {finalising && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#FCFAF7]/95 backdrop-blur-sm">
               <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#EAF1E6]">
-                <CheckCircleIcon className="h-9 w-9 text-[#718B67]" />
+                <ArrowPathIcon className="h-8 w-8 animate-spin text-[#718B67]" />
               </div>
 
               <p className="text-base font-semibold text-[#49392F]">
-                Payment successful
+                Confirming your payment
               </p>
 
               <p className="text-xs text-[#968577]">
-                Finalising your order...
+                Please wait while we finalise your order.
               </p>
             </div>
           )}
-        </div>
 
-        {/* Footer */}
+          {verificationError && (
+            <div className="mt-4 rounded-xl border border-[#E9D4B6] bg-[#FBF4E8] p-4">
+              <div className="flex items-start gap-3">
+                <ExclamationTriangleIcon className="mt-0.5 h-5 w-5 flex-shrink-0 text-[#A77D42]" />
+
+                <div>
+                  <p className="text-sm font-semibold text-[#76572E]">
+                    Payment confirmation pending
+                  </p>
+
+                  <p className="mt-1 text-xs leading-5 text-[#927B5C]">
+                    {verificationError}
+                  </p>
+
+                  <button
+                    onClick={pollForActivation}
+                    disabled={finalising}
+                    className="mt-3 rounded-lg bg-[#49392F] px-4 py-2 text-xs font-semibold text-white hover:bg-[#604A3C] disabled:opacity-50"
+                  >
+                    Check payment again
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+        </div>
 
         <div className="flex flex-shrink-0 items-center gap-3 border-t border-[#EAE2D8] bg-[#F8F3ED] px-5 py-4 sm:px-6">
           <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-white text-[#91A889]">
@@ -2430,7 +2486,7 @@ function MarketplaceCheckoutModal({
             </p>
 
             <p className="mt-0.5 text-[10px] leading-4 text-[#A29487]">
-              Dispatched by the supplier within their delivery window.
+              Your order is confirmed once payment verification succeeds.
             </p>
           </div>
         </div>

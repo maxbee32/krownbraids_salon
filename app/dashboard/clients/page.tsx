@@ -50,9 +50,12 @@ const CLIENT_CARD_THEMES = [
     text: "text-[#684936]",
     muted: "text-[#92715C]",
     accent: "text-[#A66A4E]",
-    icon: "bg-[#F9E7DA] text-[#A66A4E]",
+    icon: "bg-[#EFA77F] text-white",
     badge: "bg-[#FBEDE3] text-[#80543D]",
     hover: "hover:border-[#DDAF91]",
+    divider: "border-[#EBCDB9]",
+    panel: "bg-[#FFF8F3]",
+    panelBorder: "border-[#F0D9C9]",
   },
   {
     name: "sage",
@@ -61,9 +64,12 @@ const CLIENT_CARD_THEMES = [
     text: "text-[#45533D]",
     muted: "text-[#78846E]",
     accent: "text-[#627B57]",
-    icon: "bg-[#E7EFE2] text-[#627B57]",
+    icon: "bg-[#A8B99D] text-white",
     badge: "bg-[#F1F4EC] text-[#53654B]",
     hover: "hover:border-[#A8B99D]",
+    divider: "border-[#D2DCCB]",
+    panel: "bg-[#FAFCF8]",
+    panelBorder: "border-[#D8E0D1]",
   },
   {
     name: "gold",
@@ -72,9 +78,12 @@ const CLIENT_CARD_THEMES = [
     text: "text-[#66502E]",
     muted: "text-[#917B56]",
     accent: "text-[#9A742F]",
-    icon: "bg-[#F8EDDA] text-[#9A742F]",
+    icon: "bg-[#D9B36D] text-white",
     badge: "bg-[#FBF2DF] text-[#80612C]",
     hover: "hover:border-[#D9B36D]",
+    divider: "border-[#EBD9B5]",
+    panel: "bg-[#FFFCF4]",
+    panelBorder: "border-[#EEDDBA]",
   },
   {
     name: "blue-grey",
@@ -83,9 +92,12 @@ const CLIENT_CARD_THEMES = [
     text: "text-[#43585C]",
     muted: "text-[#74878A]",
     accent: "text-[#607A7E]",
-    icon: "bg-[#E9EFEF] text-[#607A7E]",
+    icon: "bg-[#93A9AD] text-white",
     badge: "bg-[#EEF2F2] text-[#52676B]",
     hover: "hover:border-[#93A9AD]",
+    divider: "border-[#D1DCDD]",
+    panel: "bg-[#FAFCFC]",
+    panelBorder: "border-[#D5DEDF]",
   },
 ] as const;
 
@@ -305,20 +317,20 @@ export default function ClientsPage() {
       {/* Page heading */}
 
       <div className="mb-7">
-        <div className="flex items-center gap-2 text-xs text-[#A58A72] mb-2">
+        <div className="mb-2 flex items-center gap-2 text-xs text-[#A58A72]">
           <UserGroupIcon className="h-4 w-4" />
           <span>Salon management</span>
           <ChevronRightIcon className="h-3 w-3" />
           <span className="text-[#805C46]">Clients</span>
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h1 className="text-2xl md:text-3xl font-bold text-[#684936]">
+            <h1 className="text-2xl font-bold text-[#684936] md:text-3xl">
               Clients
             </h1>
 
-            <p className="text-[#92715C] text-sm mt-1">
+            <p className="mt-1 text-sm text-[#92715C]">
               Manage your salon relationships and client activity.
             </p>
           </div>
@@ -333,16 +345,14 @@ export default function ClientsPage() {
       {/* Error message */}
 
       {error && (
-        <div className="mb-5 p-4 rounded-xl bg-[#FBF2DF] border border-[#E9D5A8] flex items-center gap-3">
-          <ExclamationTriangleIcon className="h-5 w-5 text-[#9A742F] flex-shrink-0" />
+        <div className="mb-5 flex items-center gap-3 rounded-xl border border-[#E9D5A8] bg-[#FBF2DF] p-4">
+          <ExclamationTriangleIcon className="h-5 w-5 shrink-0 text-[#9A742F]" />
 
-          <p className="text-[#80612C] text-sm flex-1">
-            {error}
-          </p>
+          <p className="flex-1 text-sm text-[#80612C]">{error}</p>
 
           <button
             onClick={() => setError(null)}
-            className="text-[#9A742F] hover:text-[#66502E] transition-colors"
+            className="text-[#9A742F] transition-colors hover:text-[#66502E]"
             aria-label="Dismiss error"
           >
             <XMarkIcon className="h-5 w-5" />
@@ -352,60 +362,60 @@ export default function ClientsPage() {
 
       {/* Statistics */}
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4 mb-7">
+      <div className="mb-7 grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
         <StatCard
           label="Total clients"
           value={stats.total.toString()}
+          description="Registered in your salon"
           icon={UserGroupIcon}
-          color="text-[#A66A4E]"
-          iconBg="bg-[#F9E7DA]"
+          tone="peach"
         />
 
         <StatCard
-          label="Active (90d)"
+          label="Active clients"
           value={stats.active.toString()}
+          description="Visited in the last 90 days"
           icon={UserIcon}
-          color="text-[#627B57]"
-          iconBg="bg-[#E7EFE2]"
+          tone="sage"
         />
 
         <StatCard
           label="Total revenue"
           value={formatCurrency(stats.totalRevenue)}
+          description="Revenue from all clients"
           icon={CurrencyPoundIcon}
-          color="text-[#9A742F]"
-          iconBg="bg-[#F8EDDA]"
+          tone="gold"
         />
 
         <StatCard
           label="Average spend"
           value={formatCurrency(stats.avgSpend)}
+          description="Per registered client"
           icon={CurrencyPoundIcon}
-          color="text-[#607A7E]"
-          iconBg="bg-[#E9EFEF]"
+          tone="neutral"
         />
       </div>
 
       {/* Search and sorting */}
 
-      <div className="bg-white rounded-2xl border border-[#EDE3D8] p-4 mb-5 shadow-sm">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-          <div className="flex-1 relative">
-            <MagnifyingGlassIcon className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#A58A72]" />
+      <div className="mb-5 rounded-2xl border border-[#EDE3D8] bg-white p-4 shadow-sm">
+        <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
+          <div className="relative flex-1">
+            <MagnifyingGlassIcon className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#A58A72]" />
 
             <input
               type="text"
               placeholder="Search by name, email or phone..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full bg-[#FBF8F4] border border-[#EDE3D8] rounded-xl pl-10 pr-4 py-3 text-sm text-[#684936] placeholder-[#B8A493] focus:outline-none focus:border-[#C9A783] focus:ring-2 focus:ring-[#E9D5C0]/40 transition-all"
+              className="w-full rounded-xl border border-[#EDE3D8] bg-[#FBF8F4] py-3 pl-10 pr-4 text-sm text-[#684936] placeholder-[#B8A493] transition-all focus:border-[#C9A783] focus:outline-none focus:ring-2 focus:ring-[#E9D5C0]/40"
             />
           </div>
 
           <select
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value)}
-            className="bg-[#FBF8F4] border border-[#EDE3D8] rounded-xl px-4 py-3 text-sm text-[#684936] focus:outline-none focus:border-[#C9A783] transition-all"
+            className="rounded-xl border border-[#EDE3D8] bg-[#FBF8F4] px-4 py-3 text-sm text-[#684936] transition-all focus:border-[#C9A783] focus:outline-none"
           >
             {SORT_OPTIONS.map((opt) => (
               <option
@@ -422,13 +432,13 @@ export default function ClientsPage() {
 
       {/* Results count */}
 
-      <div className="flex items-center justify-between mb-4">
+      <div className="mb-4 flex items-center justify-between">
         <div>
           <h2 className="text-sm font-semibold text-[#684936]">
             Client directory
           </h2>
 
-          <p className="text-xs text-[#A58A72] mt-0.5">
+          <p className="mt-0.5 text-xs text-[#A58A72]">
             {filtered.length} result
             {filtered.length !== 1 ? "s" : ""}
             {searchTerm ? ` for "${searchTerm}"` : ""}
@@ -439,29 +449,29 @@ export default function ClientsPage() {
       {/* Loading state */}
 
       {loading ? (
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
           {[1, 2, 3, 4, 5, 6].map((i) => (
             <div
               key={i}
-              className="h-52 rounded-2xl bg-[#F5EFE8] border border-[#EDE3D8] animate-pulse"
+              className="h-52 animate-pulse rounded-2xl border border-[#EDE3D8] bg-[#F5EFE8]"
             />
           ))}
         </div>
       ) : filtered.length === 0 ? (
         /* Empty state */
 
-        <div className="bg-white rounded-3xl border border-[#EDE3D8] p-10 md:p-14 text-center shadow-sm">
-          <div className="flex justify-center mb-5">
-            <div className="p-5 rounded-2xl bg-[#F9E7DA] border border-[#EFC9AE]">
+        <div className="rounded-3xl border border-[#EDE3D8] bg-white p-10 text-center shadow-sm md:p-14">
+          <div className="mb-5 flex justify-center">
+            <div className="rounded-2xl border border-[#EFC9AE] bg-[#F8E4D3] p-5">
               <UserGroupIcon className="h-10 w-10 text-[#A66A4E]" />
             </div>
           </div>
 
-          <h3 className="text-lg font-semibold text-[#684936] mb-2">
+          <h3 className="mb-2 text-lg font-semibold text-[#684936]">
             {searchTerm ? "No matching clients" : "No clients yet"}
           </h3>
 
-          <p className="text-[#92715C] text-sm max-w-sm mx-auto">
+          <p className="mx-auto max-w-sm text-sm text-[#92715C]">
             {searchTerm
               ? "We couldn't find any clients matching your search. Try another name, email or phone number."
               : "Your client directory will grow automatically as customers book appointments with your salon."}
@@ -470,7 +480,7 @@ export default function ClientsPage() {
           {searchTerm && (
             <button
               onClick={() => setSearchTerm("")}
-              className="mt-5 px-4 py-2 rounded-lg bg-[#F8E4D3] text-[#80543D] text-sm font-semibold hover:bg-[#F2D8C3] transition-colors"
+              className="mt-5 rounded-lg bg-[#F8E4D3] px-4 py-2 text-sm font-semibold text-[#80543D] transition-colors hover:bg-[#F2D8C3]"
             >
               Clear search
             </button>
@@ -479,47 +489,43 @@ export default function ClientsPage() {
       ) : (
         /* Client cards */
 
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
           {filtered.map((client, index) => {
             const theme =
-              CLIENT_CARD_THEMES[
-                index % CLIENT_CARD_THEMES.length
-              ];
+              CLIENT_CARD_THEMES[index % CLIENT_CARD_THEMES.length];
 
             return (
               <button
                 key={client.id}
                 type="button"
                 onClick={() => setSelectedClient(client)}
-                className={`w-full text-left group rounded-2xl border ${theme.border} ${theme.background} ${theme.hover} transition-all duration-200 overflow-hidden p-5 shadow-sm hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B78B62]`}
+                className={`group w-full overflow-hidden rounded-2xl border ${theme.border} ${theme.background} p-5 text-left shadow-sm transition-all duration-300 ${theme.hover} hover:-translate-y-1 hover:shadow-[0_10px_25px_rgba(48,39,25,0.08)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B78B62]`}
               >
                 <div className="flex items-start gap-4">
                   {/* Avatar */}
 
                   <div
-                    className={`w-12 h-12 rounded-xl ${theme.icon} flex items-center justify-center text-base font-bold flex-shrink-0`}
+                    className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${theme.icon} text-base font-bold shadow-sm transition-transform duration-300 group-hover:scale-105`}
                   >
                     {initials(client.name) || "?"}
                   </div>
 
                   {/* Client information */}
 
-                  <div className="flex-1 min-w-0">
+                  <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <p
-                          className={`text-sm font-bold ${theme.text} truncate`}
-                        >
+                        <p className={`truncate text-sm font-bold ${theme.text}`}>
                           {client.name}
                         </p>
 
-                        <p className={`text-xs ${theme.muted} mt-1`}>
+                        <p className={`mt-1 text-xs ${theme.muted}`}>
                           Client since {formatDate(client.createdAt)}
                         </p>
                       </div>
 
                       <span
-                        className={`shrink-0 text-[10px] font-semibold px-2.5 py-1 rounded-full ${theme.badge}`}
+                        className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold ${theme.badge}`}
                       >
                         {client.totalBookings} bookings
                       </span>
@@ -529,22 +535,16 @@ export default function ClientsPage() {
 
                     <div className="mt-4 space-y-2">
                       {client.email && (
-                        <div
-                          className={`flex items-center gap-2 text-xs ${theme.muted}`}
-                        >
-                          <EnvelopeIcon className="h-3.5 w-3.5 flex-shrink-0" />
+                        <div className={`flex items-center gap-2 text-xs ${theme.muted}`}>
+                          <EnvelopeIcon className="h-3.5 w-3.5 shrink-0" />
 
-                          <span className="truncate">
-                            {client.email}
-                          </span>
+                          <span className="truncate">{client.email}</span>
                         </div>
                       )}
 
                       {client.phone && (
-                        <div
-                          className={`flex items-center gap-2 text-xs ${theme.muted}`}
-                        >
-                          <PhoneIcon className="h-3.5 w-3.5 flex-shrink-0" />
+                        <div className={`flex items-center gap-2 text-xs ${theme.muted}`}>
+                          <PhoneIcon className="h-3.5 w-3.5 shrink-0" />
 
                           <span>{client.phone}</span>
                         </div>
@@ -559,36 +559,40 @@ export default function ClientsPage() {
 
                     {/* Financial and visit information */}
 
-                    <div className={`border-t ${theme.border} mt-4 pt-4`}>
+                    <div className={`mt-4 border-t ${theme.divider} pt-4`}>
                       <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <p
-                            className={`text-[10px] uppercase tracking-wider ${theme.muted}`}
-                          >
+                          <p className={`text-[10px] uppercase tracking-wider ${theme.muted}`}>
                             Total spent
                           </p>
 
-                          <p
-                            className={`text-base font-bold ${theme.accent} mt-1`}
-                          >
+                          <p className={`mt-1 text-base font-bold ${theme.accent}`}>
                             {formatCurrency(client.totalSpent)}
                           </p>
                         </div>
 
                         <div className="text-right">
-                          <p
-                            className={`text-[10px] uppercase tracking-wider ${theme.muted}`}
-                          >
+                          <p className={`text-[10px] uppercase tracking-wider ${theme.muted}`}>
                             Last visit
                           </p>
 
-                          <p
-                            className={`text-sm font-semibold ${theme.text} mt-1`}
-                          >
+                          <p className={`mt-1 text-sm font-semibold ${theme.text}`}>
                             {formatDate(client.lastVisit)}
                           </p>
                         </div>
                       </div>
+                    </div>
+
+                    {/* View profile hint */}
+
+                    <div className={`mt-4 flex items-center justify-between border-t ${theme.divider} pt-3`}>
+                      <span className={`text-[10px] font-semibold ${theme.muted}`}>
+                        View client profile
+                      </span>
+
+                      <ChevronRightIcon
+                        className={`h-4 w-4 ${theme.accent} transition-transform group-hover:translate-x-1`}
+                      />
                     </div>
                   </div>
                 </div>
@@ -617,37 +621,74 @@ export default function ClientsPage() {
 function StatCard({
   label,
   value,
+  description,
   icon: Icon,
-  color,
-  iconBg,
+  tone,
 }: {
   label: string;
   value: string;
+  description: string;
   icon: React.ElementType;
-  color: string;
-  iconBg: string;
+  tone: "peach" | "sage" | "gold" | "neutral";
 }) {
+  const tones = {
+    peach: {
+      background: "bg-[#F8E4D3]",
+      border: "border-[#EFC9AE]",
+      iconBackground: "bg-[#EFA77F]",
+      text: "text-[#684936]",
+      muted: "text-[#92715C]",
+    },
+    sage: {
+      background: "bg-[#E8EBDD]",
+      border: "border-[#CFD9C5]",
+      iconBackground: "bg-[#A8B99D]",
+      text: "text-[#45533D]",
+      muted: "text-[#78846E]",
+    },
+    gold: {
+      background: "bg-[#F6E7C5]",
+      border: "border-[#E9D5A8]",
+      iconBackground: "bg-[#D9B36D]",
+      text: "text-[#66502E]",
+      muted: "text-[#917B56]",
+    },
+    neutral: {
+      background: "bg-[#E5E9E9]",
+      border: "border-[#C9D4D5]",
+      iconBackground: "bg-[#93A9AD]",
+      text: "text-[#43585C]",
+      muted: "text-[#74878A]",
+    },
+  };
+
+  const style = tones[tone];
+
   return (
-    <div className="bg-white rounded-2xl p-4 border border-[#EDE3D8] hover:border-[#D9C7B5] transition-all shadow-sm">
-      <div className="flex items-center justify-between mb-3">
-        <div
-          className={`p-2.5 rounded-xl ${iconBg}`}
-        >
-          <Icon className={`h-5 w-5 ${color}`} />
+    <div
+      className={`group relative overflow-hidden rounded-2xl border ${style.border} ${style.background} p-4 transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_10px_25px_rgba(48,39,25,0.08)]`}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className={`text-[10px] font-bold uppercase tracking-[0.1em] ${style.muted}`}>
+            {label}
+          </p>
+
+          <p className={`mt-3 break-words text-2xl font-bold tracking-tight ${style.text}`}>
+            {value}
+          </p>
+
+          <p className={`mt-1 text-[10px] ${style.muted}`}>
+            {description}
+          </p>
         </div>
 
-        <span className="text-[10px] font-medium uppercase tracking-wider text-[#B8A493]">
-          Overview
-        </span>
+        <div
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${style.iconBackground} text-white shadow-sm transition-transform duration-300 group-hover:rotate-6 group-hover:scale-105`}
+        >
+          <Icon className="h-5 w-5" />
+        </div>
       </div>
-
-      <p className="text-xl md:text-2xl font-bold text-[#684936] break-words">
-        {value}
-      </p>
-
-      <p className="text-[11px] text-[#92715C] mt-1 uppercase tracking-wide">
-        {label}
-      </p>
     </div>
   );
 }
@@ -687,30 +728,30 @@ function ClientModal({
 
   return (
     <div
-      className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center p-0 sm:p-4 md:pl-72 bg-[#3D2B20]/50 backdrop-blur-sm overflow-y-auto"
+      className="fixed inset-0 z-[200] flex items-end justify-center overflow-y-auto bg-[#3D2B20]/50 p-0 backdrop-blur-sm sm:items-center sm:p-4 md:pl-72"
       onClick={onClose}
     >
       <div
-        className="relative bg-[#FFFCF8] rounded-t-3xl sm:rounded-3xl border border-[#EDE3D8] w-full max-w-lg my-0 sm:my-8 shadow-2xl overflow-hidden"
+        className="relative my-0 w-full max-w-lg overflow-hidden rounded-t-3xl border border-[#EDE3D8] bg-[#FFFCF8] shadow-2xl sm:my-8 sm:rounded-3xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal header */}
 
-        <div className="bg-[#F8EDE2] px-6 py-5 border-b border-[#EDE3D8]">
+        <div className="border-b border-[#EBCDB9] bg-[#F8E4D3] px-6 py-5">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-[10px] uppercase tracking-widest text-[#A66A4E] font-semibold">
+              <p className="text-[10px] font-semibold uppercase tracking-widest text-[#A66A4E]">
                 Client profile
               </p>
 
-              <h2 className="text-lg font-bold text-[#684936] mt-1">
+              <h2 className="mt-1 text-lg font-bold text-[#684936]">
                 Client details
               </h2>
             </div>
 
             <button
               onClick={onClose}
-              className="p-2 rounded-xl text-[#92715C] hover:bg-white/70 transition-colors"
+              className="rounded-xl border border-[#EFC9AE] bg-[#FFF8F3] p-2 text-[#92715C] transition-colors hover:bg-white"
               aria-label="Close"
             >
               <XMarkIcon className="h-5 w-5" />
@@ -720,20 +761,20 @@ function ClientModal({
 
         {/* Modal content */}
 
-        <div className="p-6 space-y-5">
+        <div className="space-y-5 p-6">
           {/* Client identity */}
 
           <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-2xl bg-[#F8E4D3] border border-[#EFC9AE] flex items-center justify-center text-[#A66A4E] text-lg font-bold">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[#EFC9AE] bg-[#EFA77F] text-lg font-bold text-white shadow-sm">
               {initials(client.name) || "?"}
             </div>
 
             <div className="min-w-0">
-              <h3 className="text-lg font-bold text-[#684936] truncate">
+              <h3 className="truncate text-lg font-bold text-[#684936]">
                 {client.name}
               </h3>
 
-              <p className="text-xs text-[#92715C] mt-1">
+              <p className="mt-1 text-xs text-[#92715C]">
                 Client since {formatDate(client.createdAt)}
               </p>
             </div>
@@ -741,27 +782,27 @@ function ClientModal({
 
           {/* Contact information */}
 
-          <div className="bg-white border border-[#EDE3D8] rounded-2xl p-4 space-y-3">
-            <p className="text-[10px] uppercase tracking-wider text-[#A58A72] font-semibold mb-2">
+          <div className="rounded-2xl border border-[#EFC9AE] bg-[#F8E4D3] p-4">
+            <p className="mb-3 text-[10px] font-semibold uppercase tracking-wider text-[#A66A4E]">
               Contact information
             </p>
 
             {client.email && (
-              <div className="flex items-center gap-3 text-sm">
-                <div className="p-2 rounded-lg bg-[#F9E7DA]">
-                  <EnvelopeIcon className="h-4 w-4 text-[#A66A4E]" />
+              <div className="flex items-center gap-3 rounded-xl border border-[#F0D9C9] bg-[#FFF8F3] p-3 text-sm">
+                <div className="rounded-lg bg-[#EFA77F] p-2 text-white">
+                  <EnvelopeIcon className="h-4 w-4" />
                 </div>
 
-                <span className="text-[#684936] break-all">
+                <span className="break-all text-[#684936]">
                   {client.email}
                 </span>
               </div>
             )}
 
             {client.phone && (
-              <div className="flex items-center gap-3 text-sm">
-                <div className="p-2 rounded-lg bg-[#E7EFE2]">
-                  <PhoneIcon className="h-4 w-4 text-[#627B57]" />
+              <div className="mt-2 flex items-center gap-3 rounded-xl border border-[#F0D9C9] bg-[#FFF8F3] p-3 text-sm">
+                <div className="rounded-lg bg-[#EFA77F] p-2 text-white">
+                  <PhoneIcon className="h-4 w-4" />
                 </div>
 
                 <span className="text-[#684936]">
@@ -780,43 +821,49 @@ function ClientModal({
           {/* Client statistics */}
 
           <div>
-            <p className="text-[10px] uppercase tracking-wider text-[#A58A72] font-semibold mb-3">
+            <p className="mb-3 text-[10px] font-semibold uppercase tracking-wider text-[#A58A72]">
               Client activity
             </p>
 
             <div className="grid grid-cols-3 gap-2 sm:gap-3">
-              <div className="bg-[#F8E4D3] border border-[#EFC9AE] rounded-xl p-3 text-center">
-                <CalendarIcon className="h-4 w-4 text-[#A66A4E] mx-auto mb-2" />
+              <div className="rounded-xl border border-[#EFC9AE] bg-[#F8E4D3] p-3 text-center transition hover:-translate-y-0.5">
+                <div className="mx-auto mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-[#EFA77F] text-white">
+                  <CalendarIcon className="h-4 w-4" />
+                </div>
 
                 <p className="text-lg font-bold text-[#684936]">
                   {client.totalBookings}
                 </p>
 
-                <p className="text-[9px] uppercase tracking-wider text-[#92715C] mt-1">
+                <p className="mt-1 text-[9px] uppercase tracking-wider text-[#92715C]">
                   Bookings
                 </p>
               </div>
 
-              <div className="bg-[#E8EBDD] border border-[#CFD9C5] rounded-xl p-3 text-center">
-                <CurrencyPoundIcon className="h-4 w-4 text-[#627B57] mx-auto mb-2" />
+              <div className="rounded-xl border border-[#CFD9C5] bg-[#E8EBDD] p-3 text-center transition hover:-translate-y-0.5">
+                <div className="mx-auto mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-[#A8B99D] text-white">
+                  <CurrencyPoundIcon className="h-4 w-4" />
+                </div>
 
-                <p className="text-sm sm:text-base font-bold text-[#45533D] break-all">
+                <p className="break-all text-sm font-bold text-[#45533D]">
                   {formatCurrency(client.totalSpent)}
                 </p>
 
-                <p className="text-[9px] uppercase tracking-wider text-[#78846E] mt-1">
+                <p className="mt-1 text-[9px] uppercase tracking-wider text-[#78846E]">
                   Total spent
                 </p>
               </div>
 
-              <div className="bg-[#F6E7C5] border border-[#E9D5A8] rounded-xl p-3 text-center">
-                <CalendarIcon className="h-4 w-4 text-[#9A742F] mx-auto mb-2" />
+              <div className="rounded-xl border border-[#E9D5A8] bg-[#F6E7C5] p-3 text-center transition hover:-translate-y-0.5">
+                <div className="mx-auto mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-[#D9B36D] text-white">
+                  <CalendarIcon className="h-4 w-4" />
+                </div>
 
-                <p className="text-xs font-bold text-[#66502E] mt-1">
+                <p className="mt-1 text-xs font-bold text-[#66502E]">
                   {formatDate(client.lastVisit)}
                 </p>
 
-                <p className="text-[9px] uppercase tracking-wider text-[#917B56] mt-2">
+                <p className="mt-2 text-[9px] uppercase tracking-wider text-[#917B56]">
                   Last visit
                 </p>
               </div>
@@ -826,12 +873,18 @@ function ClientModal({
           {/* Client notes */}
 
           {client.notes && (
-            <div className="bg-[#EEF2F2] border border-[#D1DCDD] rounded-2xl p-4">
-              <p className="text-[10px] uppercase tracking-wider text-[#607A7E] font-semibold mb-2">
-                Client notes
-              </p>
+            <div className="rounded-2xl border border-[#C9D4D5] bg-[#E5E9E9] p-4">
+              <div className="mb-2 flex items-center gap-2">
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#93A9AD] text-white">
+                  <UserIcon className="h-4 w-4" />
+                </div>
 
-              <p className="text-sm text-[#43585C] leading-relaxed whitespace-pre-wrap">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#607A7E]">
+                  Client notes
+                </p>
+              </div>
+
+              <p className="whitespace-pre-wrap text-sm leading-relaxed text-[#43585C]">
                 {client.notes}
               </p>
             </div>
@@ -841,7 +894,7 @@ function ClientModal({
 
           <button
             onClick={onClose}
-            className="w-full py-3 rounded-xl bg-[#684936] text-white text-sm font-semibold hover:bg-[#523928] transition-colors"
+            className="w-full rounded-xl bg-[#9A6426] py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#80521F]"
           >
             Close profile
           </button>

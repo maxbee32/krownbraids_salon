@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 const BACKEND_URL =
   process.env.BUSINESS_SERVICE_URL ||
-  "https://a2ae-82-36-98-104.ngrok-free.app/bservice";
+  "https://75e6-82-36-98-104.ngrok-free.app/bservice";
 
 export async function GET(
   request: NextRequest,

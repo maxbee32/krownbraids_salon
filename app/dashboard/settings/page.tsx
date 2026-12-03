@@ -2236,6 +2236,7 @@ function TimeField({
 /* Notification toggle                                                */
 /* ------------------------------------------------------------------ */
 
+
 function NotificationToggle({
   icon: Icon,
   title,
@@ -2250,39 +2251,70 @@ function NotificationToggle({
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-[#EEE8DF] bg-[#FFFEFC] p-4 transition-colors hover:border-[#E5D9C9]">
-      <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-[#F7F1E8] text-[#A18461]">
+    <div
+      className={`group flex items-center gap-3 rounded-2xl border p-4 transition-all duration-200 sm:gap-4 ${
+        checked
+          ? "border-[#DCDCCB] bg-[#FAFBF7]"
+          : "border-[#EEE8DF] bg-[#FFFEFC] hover:border-[#E5D9C9] hover:bg-[#FCFAF6]"
+      }`}
+    >
+      {/* Icon */}
+      <div
+        className={`flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl transition-colors ${
+          checked
+            ? "bg-[#E9EEDF] text-[#778966]"
+            : "bg-[#F7F1E8] text-[#A18461]"
+        }`}
+      >
         <Icon className="h-5 w-5" />
       </div>
 
+      {/* Text */}
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold text-[#594C42]">
-          {title}
-        </p>
-        <p className="mt-1 text-xs leading-5 text-[#A09387]">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-sm font-bold text-[#594C42]">
+            {title}
+          </p>
+
+          <span
+            className={`rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.1em] ${
+              checked
+                ? "bg-[#E8EFDF] text-[#71835F]"
+                : "bg-[#F1ECE6] text-[#A09588]"
+            }`}
+          >
+            {checked ? "Enabled" : "Disabled"}
+          </span>
+        </div>
+
+        <p className="mt-1 text-xs leading-5 text-[#96897E]">
           {description}
         </p>
       </div>
 
+      {/* Switch */}
       <button
         type="button"
         role="switch"
         aria-checked={checked}
-        aria-label={title}
+        aria-label={`${title}: ${checked ? "enabled" : "disabled"}`}
         onClick={() => onChange(!checked)}
-        className={`relative h-6 w-11 flex-shrink-0 rounded-full transition-colors ${
-          checked ? "bg-[#8A9877]" : "bg-[#D9D2C9]"
+        className={`relative inline-flex h-7 w-12 flex-shrink-0 items-center rounded-full p-1 transition-all duration-200 focus:outline-none focus:ring-4 focus:ring-[#987044]/15 ${
+          checked
+            ? "bg-[#899777]"
+            : "bg-[#D8D0C6] hover:bg-[#C9BFB3]"
         }`}
       >
         <span
-          className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
-            checked ? "translate-x-[22px]" : "translate-x-0.5"
+          className={`h-5 w-5 rounded-full bg-white shadow-[0_2px_5px_rgba(0,0,0,0.15)] transition-transform duration-200 ${
+            checked ? "translate-x-5" : "translate-x-0"
           }`}
         />
       </button>
     </div>
   );
 }
+
 
 /* ------------------------------------------------------------------ */
 /* Plan limit                                                         */

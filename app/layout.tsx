@@ -15,7 +15,9 @@ export const metadata: Metadata = {
   title: "Krownbraids - Luxury Hair & Beauty Studio",
   description: "Krownbraids is a premium salon booking platform for hair, makeup, and nail services. Book your appointment today.",
   icons: {
-    icon: "/favicon.ico",
+    icon: '/icon.png',
+    shortcut: '/icon.png',
+    apple: '/icon.png',
   },
 };
 
