@@ -393,7 +393,7 @@ export default function LoginPage() {
           {/* Registration link */}
           <div className="mt-8 border-t border-[#EDE5D5] pt-7 text-center">
             <p className="text-sm text-[#81745F]">
-              Don't have a KrownBraids account?
+              Don&apos;t have a KrownBraids account?
             </p>
 
             <Link

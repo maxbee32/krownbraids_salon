@@ -37,7 +37,8 @@ export function useSessionExpiry() {
 
   // Initial read
   useEffect(() => {
-    refresh();
+    const pending = window.setTimeout(refresh, 0);
+    return () => window.clearTimeout(pending);
   }, [refresh]);
 
   // Tick every second

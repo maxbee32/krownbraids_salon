@@ -401,13 +401,16 @@ export default function DashboardLayout({
 
   // 1. Check authentication token.
   useEffect(() => {
-    const token = localStorage.getItem("adminToken");
+    const pending = window.setTimeout(() => {
+      const token = localStorage.getItem("adminToken");
 
-    setHasToken(Boolean(token));
+      setHasToken(Boolean(token));
 
-    if (!token) {
-      router.replace("/login");
-    }
+      if (!token) {
+        router.replace("/login");
+      }
+    }, 0);
+    return () => window.clearTimeout(pending);
   }, [router]);
 
   // 2. Notify the application when the session is about to expire.
@@ -423,7 +426,8 @@ export default function DashboardLayout({
       return;
     }
 
-    loadSalon({ enforceRouteGuards: true });
+    const pending = window.setTimeout(() => loadSalon({ enforceRouteGuards: true }), 0);
+    return () => window.clearTimeout(pending);
   }, [hasToken, pathname, loadSalon]);
 
   // 4. Refresh sidebar information after a plan change.

@@ -1,6 +1,8 @@
 // components/dashboard/SessionExpiryModal.tsx
 "use client";
-import { useEffect, useRef, useState } from "react";
+
+import { useHydrated } from "@/lib/useHydrated";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ClockIcon,
@@ -19,15 +21,23 @@ export function SessionExpiryModal({
   onStay: () => Promise<void> | void;
   onLogout: () => void;
 }) {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useHydrated();
   const [extending, setExtending] = useState(false);
   const stayButtonRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   /* Escape key → treat as "stay signed in" */
+
+
+  const handleStay = useCallback(async () => {
+    setExtending(true);
+    try {
+      await onStay();
+    } finally {
+      setExtending(false);
+    }
+  }, [onStay]);
+
   useEffect(() => {
     if (!open) return;
 
@@ -40,8 +50,7 @@ export function SessionExpiryModal({
 
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, extending]);
+  }, [open, extending, handleStay]);
 
   /* Auto-focus the stay button when the modal opens */
   useEffect(() => {
@@ -77,14 +86,7 @@ export function SessionExpiryModal({
     ? "via-amber-400"
     : "via-emerald-400";
 
-  const handleStay = async () => {
-    setExtending(true);
-    try {
-      await onStay();
-    } finally {
-      setExtending(false);
-    }
-  };
+
 
   /* Trap focus inside the modal */
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {

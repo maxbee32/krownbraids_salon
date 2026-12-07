@@ -211,12 +211,12 @@ export default function RevenuePage() {
 
         setData({
           summary,
-          daily: (payload.daily || []).map((d: any) => ({
+          daily: (payload.daily || []).map((d: { date: string; revenue: number | string; bookings: number | string }) => ({
             date: d.date,
             revenue: Number(d.revenue) || 0,
             bookings: Number(d.bookings) || 0,
           })),
-          topServices: (payload.topServices || []).map((x: any) => ({
+          topServices: (payload.topServices || []).map((x: { name?: string; serviceName?: string; revenue: number | string; bookings: number | string }) => ({
             name: x.name || x.serviceName || "Unknown",
             revenue: Number(x.revenue) || 0,
             bookings: Number(x.bookings) || 0,
@@ -290,7 +290,7 @@ export default function RevenuePage() {
             </h1>
 
             <p className="text-[#92715C] text-sm mt-1">
-              Understand your salon's earnings and financial performance.
+              Understand your salon&apos;s earnings and financial performance.
             </p>
           </div>
 
@@ -336,7 +336,7 @@ export default function RevenuePage() {
 
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 md:gap-4 mb-6">
         <SummaryCard
-          label="Net revenue"
+          label="Booking allocations"
           value={formatCurrency(netRevenue)}
           icon={CurrencyPoundIcon}
           theme="peach"
@@ -351,7 +351,7 @@ export default function RevenuePage() {
         />
 
         <SummaryCard
-          label="Commission (8%)"
+          label="Recorded commission"
           value={formatCurrency(totalCommission)}
           icon={ReceiptPercentIcon}
           theme="gold"
@@ -380,12 +380,12 @@ export default function RevenuePage() {
           </div>
 
           <p className="text-xs text-[#92715C] flex-1">
-            Net revenue is what your salon keeps after the 8% platform commission.
+            Booking allocations reflect recorded amounts after commission. Settlement and refund amounts are unavailable.
           </p>
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
             <span className="text-[#A66A4E] font-semibold">
-              Net: {formatCurrencyFull(netRevenue)}
+              Allocated: {formatCurrencyFull(netRevenue)}
             </span>
 
             <span className="text-[#627B57] font-semibold">
@@ -939,7 +939,7 @@ function ChartTooltip({
   label,
   valueKey = "revenue",
   isPie,
-}: any) {
+}: { active?: boolean; label?: string; payload?: { name?: string; value?: number; payload?: { name?: string } }[]; valueKey?: string; isPie?: boolean }) {
   if (!active || !payload || payload.length === 0) return null;
 
   const item = payload[0];

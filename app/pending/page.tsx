@@ -173,9 +173,10 @@ export default function PendingApprovalPage() {
   useEffect(() => {
     mountedRef.current = true;
 
-    checkStatus();
+    const pending = window.setTimeout(checkStatus, 0);
 
     return () => {
+      window.clearTimeout(pending);
       mountedRef.current = false;
     };
   }, [checkStatus]);
@@ -222,7 +223,7 @@ export default function PendingApprovalPage() {
           </h1>
 
           <p className="text-sm text-[#81745F] mt-2">
-            Please wait while we retrieve your salon's latest status.
+            Please wait while we retrieve your salon&apos;s latest status.
           </p>
         </div>
       </main>
@@ -291,7 +292,7 @@ export default function PendingApprovalPage() {
                   </h1>
 
                   <p className="mt-3 text-sm sm:text-[15px] leading-7 text-[#74664F] max-w-md mx-auto">
-                    Unfortunately, your salon application wasn't approved.
+                    Unfortunately, your salon application wasn&apos;t approved.
                     Please contact our support team so we can help you
                     understand the decision and discuss the next steps.
                   </p>

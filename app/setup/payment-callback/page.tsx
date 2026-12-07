@@ -83,20 +83,8 @@ function PaymentCallbackContent() {
 
         const params = new URLSearchParams(queryString);
 
-        let checkoutId = params.get("checkoutId");
-
+        const sessionId = params.get("session_id") ?? params.get("sessionId");
         const statusParam = params.get("status");
-        const salonIdParam = params.get("salonId");
-        const planIdParam = params.get("planId");
-        const sessionId = params.get("sessionId");
-
-        if (!checkoutId) {
-          checkoutId = localStorage.getItem("checkoutId");
-        }
-
-        if (!checkoutId && sessionId) {
-          checkoutId = sessionId;
-        }
 
         // Handle cancelled checkout.
         if (
@@ -109,7 +97,7 @@ function PaymentCallbackContent() {
           return;
         }
 
-        if (!checkoutId) {
+        if (!sessionId) {
           showError(
             "We couldn't find a payment reference. Please return to setup or contact support."
           );
@@ -119,7 +107,7 @@ function PaymentCallbackContent() {
         setMessage("Checking your transaction with our payment provider...");
 
         const response = await fetch(
-          `/api/auth/payment/verify/${encodeURIComponent(checkoutId)}`,
+          `/api/auth/stripe/verify/${encodeURIComponent(sessionId)}`,
           {
             method: "GET",
             headers: {
@@ -137,17 +125,9 @@ function PaymentCallbackContent() {
           );
         }
 
-        const paymentStatus = String(data.status || "").toUpperCase();
-
-        const isPaid =
-          data.success === true ||
-          data.paid === true ||
-          [
-            "SUCCESS",
-            "PAID",
-            "PAYMENT_RECEIVED",
-            "COMPLETED",
-          ].includes(paymentStatus);
+        const isPaid = data.userType === "SALON" &&
+          data.stripeStatus === "paid" &&
+          data.status === "SUCCESS";
 
         if (!isPaid) {
           const statusDescription = data.status || "Pending";
@@ -163,42 +143,6 @@ function PaymentCallbackContent() {
         setStatus("success");
         setMessage("Your payment has been successfully verified.");
         setRedirectMessage("Taking you to your application status...");
-
-        const salonId =
-          salonIdParam || localStorage.getItem("setupSalonId");
-
-        const planId =
-          planIdParam || localStorage.getItem("setupSelectedPlanId");
-
-        // Update onboarding after successful payment verification.
-        try {
-          const onboardingResponse = await fetch(
-            "/api/auth/business/salons/onboarding",
-            {
-              method: "PUT",
-              headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${token}`,
-              },
-              body: JSON.stringify({
-                salonId,
-                step: "COMPLETED",
-                completed: true,
-                selectedPlanId: planId ? Number(planId) : null,
-              }),
-            }
-          );
-
-          if (!onboardingResponse.ok) {
-            console.warn(
-              "Payment was verified, but onboarding update was unsuccessful."
-            );
-          }
-        } catch (error) {
-          console.warn("Failed to update onboarding:", error);
-        }
-
-        if (!active) return;
 
         localStorage.setItem("setupStep", "3");
         localStorage.setItem("paymentStatus", "success");

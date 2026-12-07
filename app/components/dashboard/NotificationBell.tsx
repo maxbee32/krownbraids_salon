@@ -1,9 +1,12 @@
 
 "use client";
 
+import { useHydrated } from "@/lib/useHydrated";
+
 import {
   useState,
   useRef,
+  useCallback,
   useEffect,
   useMemo,
   type ComponentType,
@@ -234,7 +237,7 @@ export function NotificationBell() {
   const router = useRouter();
 
   const [open, setOpen] = useState(false);
-  const [mounted, setMounted] = useState(false);
+  const mounted = useHydrated();
 
   const [notifications, setNotifications] = useState<ApiNotification[]>([]);
   const [unread, setUnread] = useState(0);
@@ -252,7 +255,7 @@ export function NotificationBell() {
   /* Fetch notifications                                                     */
   /* ---------------------------------------------------------------------- */
 
-  const fetchNotifications = async () => {
+  const fetchNotifications = useCallback(async () => {
     const token = localStorage.getItem("adminToken");
 
     if (!token) {
@@ -287,16 +290,14 @@ export function NotificationBell() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   /* ---------------------------------------------------------------------- */
   /* Initial fetch and polling                                               */
   /* ---------------------------------------------------------------------- */
 
   useEffect(() => {
-    setMounted(true);
-
-    fetchNotifications();
+    const pending = window.setTimeout(fetchNotifications, 0);
 
     const intervalId = window.setInterval(() => {
       fetchNotifications();
@@ -304,18 +305,19 @@ export function NotificationBell() {
 
     return () => {
       window.clearInterval(intervalId);
+      window.clearTimeout(pending);
     };
-  }, []);
+  }, [fetchNotifications]);
 
   /* ---------------------------------------------------------------------- */
   /* Refetch when dropdown opens                                             */
   /* ---------------------------------------------------------------------- */
 
   useEffect(() => {
-    if (open) {
-      fetchNotifications();
-    }
-  }, [open]);
+    if (!open) return;
+    const pending = window.setTimeout(fetchNotifications, 0);
+    return () => window.clearTimeout(pending);
+  }, [open, fetchNotifications]);
 
   /* ---------------------------------------------------------------------- */
   /* Dropdown positioning                                                    */

@@ -39,3 +39,17 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+!.env.example
+
+# Private credentials
+*.key
+*.p12
+*.pfx
+
+# IDE configuration
+.idea/
+.vscode/
+
+# Security scan reports
+gitleaks*.json

@@ -4,6 +4,7 @@ export function resolveBookingImageUrl(
   filename?: string | null
 ): string {
   if (!filename || !filename.trim()) return '';
+  if (filename.startsWith("https://")) return filename;
   const clean = filename.trim().replace(/^\//, '');
-  return `/api/uploads/bookings/${bookingId}/${clean}`;
+  return `/api/uploads/bookings/${bookingId}/${encodeURIComponent(clean)}`;
 }

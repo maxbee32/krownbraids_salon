@@ -3,7 +3,7 @@ export interface JwtPayload {
   exp?: number;   // seconds since epoch
   iat?: number;
   sub?: string;
-  [key: string]: any;
+  [key: string]: unknown;
 }
 
 export function decodeJwt(token: string): JwtPayload | null {

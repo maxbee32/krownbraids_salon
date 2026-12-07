@@ -2,6 +2,7 @@
 
 import {
   useState,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -418,18 +419,13 @@ export default function ServicesPage() {
   /* Initial loading                                                          */
   /* ------------------------------------------------------------------------ */
 
-  useEffect(() => {
-    fetchSalonAndServices();
-    fetchCategories();
 
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   /* ------------------------------------------------------------------------ */
   /* Fetch categories                                                         */
   /* ------------------------------------------------------------------------ */
 
-  const fetchCategories = async () => {
+  const fetchCategories = useCallback(async () => {
     try {
       const token = localStorage.getItem("adminToken");
 
@@ -449,13 +445,13 @@ export default function ServicesPage() {
     } catch (err) {
       console.error("Error fetching categories:", err);
     }
-  };
+  }, []);
 
   /* ------------------------------------------------------------------------ */
   /* Fetch salon and services                                                 */
   /* ------------------------------------------------------------------------ */
 
-  const fetchSalonAndServices = async () => {
+  const fetchSalonAndServices = useCallback(async () => {
     setLoading(true);
     setError(null);
 
@@ -537,7 +533,15 @@ export default function ServicesPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [router]);
+
+  useEffect(() => {
+    const pending = window.setTimeout(() => {
+      void fetchSalonAndServices();
+      void fetchCategories();
+    }, 0);
+    return () => window.clearTimeout(pending);
+  }, [fetchSalonAndServices, fetchCategories]);
 
   /* ------------------------------------------------------------------------ */
   /* Modal management                                                         */

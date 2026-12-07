@@ -45,23 +45,26 @@ export default function VerifyPage() {
   // --------------------------------------------------
 
   useEffect(() => {
-    const verifyEmail = localStorage.getItem("verifyEmail");
+    const pending = window.requestAnimationFrame(() => {
+      const verifyEmail = localStorage.getItem("verifyEmail");
 
-    if (verifyEmail) {
-      setEmail(verifyEmail);
-      return;
-    }
-
-    const userData = localStorage.getItem("adminData");
-
-    if (userData) {
-      try {
-        const data = JSON.parse(userData);
-        setEmail(data.email || "");
-      } catch {
-        console.error("Failed to parse user data");
+      if (verifyEmail) {
+        setEmail(verifyEmail);
+        return;
       }
-    }
+
+      const userData = localStorage.getItem("adminData");
+
+      if (userData) {
+        try {
+          const data = JSON.parse(userData);
+          setEmail(data.email || "");
+        } catch {
+          console.error("Failed to parse user data");
+        }
+      }
+    });
+    return () => window.cancelAnimationFrame(pending);
   }, []);
 
   // --------------------------------------------------
@@ -94,9 +97,10 @@ export default function VerifyPage() {
   };
 
   useEffect(() => {
-    startCountdown();
+    const pending = window.setTimeout(startCountdown, 0);
 
     return () => {
+      window.clearTimeout(pending);
       if (timerRef.current) {
         clearInterval(timerRef.current);
       }
@@ -622,7 +626,7 @@ export default function VerifyPage() {
                 <div className="mt-8 pt-6 border-t border-[#EDE5D5] text-center">
 
                   <p className="text-sm text-[#81745F]">
-                    Didn't receive the code?
+                    Didn&apos;t receive the code?
                   </p>
 
                   <div className="mt-3">

@@ -372,7 +372,8 @@ export default function NotificationsPage() {
   );
 
   useEffect(() => {
-    fetchNotifications();
+    const pending = window.setTimeout(fetchNotifications, 0);
+    return () => window.clearTimeout(pending);
   }, [fetchNotifications]);
 
   /* ---------------------------------------------------------------- */
@@ -670,7 +671,7 @@ export default function NotificationsPage() {
             </div>
 
             <h3 className="text-sm font-semibold text-[#49392C]">
-              We couldn't load your notifications
+              We couldn&apos;t load your notifications
             </h3>
 
             <p className="text-sm text-[#94877A] mt-1 max-w-sm mx-auto">

@@ -1,6 +1,8 @@
 
 "use client";
 
+import { useHydrated } from "@/lib/useHydrated";
+
 import { useState, useEffect, useCallback } from "react";
 import {
   CreditCardIcon,
@@ -99,7 +101,6 @@ interface RawSalon {
   subscriptionEndDate?: string | null;
   SubscriptionStartDate?: string | null;
   SubscriptionEndDate?: string | null;
-  [key: string]: any;
 }
 
 interface CheckoutState {
@@ -288,7 +289,14 @@ export default function SubscriptionPage() {
               const salon: RawSalon = data.data || data;
 
               const subStart = pickSubStart(salon);
-              const subEnd = pickSubEnd(salon);
+              const billing = await fetch("/api/auth/subscription/cancel", {
+                headers: { Authorization: `Bearer ${token}` },
+                cache: "no-store",
+              }).then(async (response) => response.ok ? await response.json() as {
+                paidUntil: string | null;
+                cancelAtPeriodEnd: boolean;
+              } : null).catch(() => null);
+              const subEnd = billing?.paidUntil ?? pickSubEnd(salon);
               const planId = salon.selectedPlanId ?? 1;
 
               const currentPlan = loadedPlans.find(
@@ -312,7 +320,7 @@ export default function SubscriptionPage() {
                 status: isActive ? "ACTIVE" : "PAST_DUE",
                 currentPeriodStart: subStart || "",
                 currentPeriodEnd: subEnd || "",
-                cancelAtPeriodEnd: false,
+                cancelAtPeriodEnd: billing?.cancelAtPeriodEnd === true,
                 amount: currentPlan?.monthlyPrice ?? 0,
                 billingCycle: "MONTHLY",
                 daysRemaining: subEnd ? remaining : undefined,
@@ -372,7 +380,8 @@ export default function SubscriptionPage() {
   }, []);
 
   useEffect(() => {
-    loadAll();
+    const pending = window.setTimeout(loadAll, 0);
+    return () => window.clearTimeout(pending);
   }, [loadAll]);
 
   /* ---------- Session expiry ---------- */
@@ -481,7 +490,7 @@ export default function SubscriptionPage() {
       try {
         const response = await fetch(
           `/api/auth/stripe/verify/${sessionId}`,
-          { cache: "no-store" }
+          { headers: { Authorization: `Bearer ${localStorage.getItem("adminToken") ?? ""}` }, cache: "no-store" }
         );
 
         if (response.ok) {
@@ -533,7 +542,7 @@ export default function SubscriptionPage() {
 
       if (res.status === 404) {
         setError(
-          "Cancellations are not available yet. Please check back soon."
+          "No Stripe subscription was found."
         );
         return;
       }
@@ -1316,7 +1325,7 @@ function UsageBar({
 
       {isNearLimit && !isAtLimit && (
         <p className="text-[11px] text-[#a67b3d] mt-2">
-          You're approaching your plan limit.
+          You&apos;re approaching your plan limit.
         </p>
       )}
 
@@ -1482,7 +1491,7 @@ function PlanCard({
 
         <div className="mt-5">
           <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#a18c78] mb-3">
-            What's included
+            What&apos;s included
           </p>
 
           {features.length > 0 ? (
@@ -1618,11 +1627,8 @@ function ModalShell({
   closeDisabled?: boolean;
   maxWidth?: string;
 }) {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useHydrated();
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -2017,7 +2023,7 @@ function CancelModal({
             </h3>
 
             <p className="text-xs text-[#918477] leading-relaxed mt-1.5">
-              You'll keep access to your current plan until the end
+              You&apos;ll keep access to your current plan until the end
               of your billing period
               {endDate ? ` on ${formatDate(endDate)}` : ""}. After
               that, your salon may be paused and unavailable in the

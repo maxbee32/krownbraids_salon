@@ -158,13 +158,13 @@ export default function ContactPage() {
 
               <ChatBubbleLeftRightIcon className="h-4 w-4" />
 
-              We're here to help
+              We&apos;re here to help
 
             </div>
 
             <h1 className="text-4xl font-extrabold leading-tight tracking-[-0.04em] text-[#302719] sm:text-5xl md:text-6xl">
 
-              Let's talk about
+              Let&apos;s talk about
               <span className="block text-[#9A6426]">
                 your salon journey.
               </span>
@@ -175,7 +175,7 @@ export default function ContactPage() {
 
               Have a question about KrownBraids? Need help with your account,
               interested in becoming a supplier, or simply want to learn more?
-              We'd love to hear from you.
+              We&apos;d love to hear from you.
 
             </p>
 
@@ -204,7 +204,7 @@ export default function ContactPage() {
             </h2>
 
             <p className="mt-5 text-sm leading-relaxed text-[#74664F] md:text-base">
-              Whether you're running a salon, exploring our marketplace,
+              Whether you&apos;re running a salon, exploring our marketplace,
               or need assistance using the platform, choose the enquiry
               category that best describes what you need.
             </p>
@@ -307,7 +307,7 @@ export default function ContactPage() {
               </p>
 
               <h2 className="mt-3 text-2xl font-extrabold text-[#302719]">
-                We'd love to hear from you.
+                We&apos;d love to hear from you.
               </h2>
 
               <p className="mt-2 text-sm text-[#74664F]">

@@ -349,8 +349,11 @@ export default function SetupPage() {
       return;
     }
 
-    fetchPlans();
-    loadOnboardingProgress();
+    const pending = window.setTimeout(() => {
+      void fetchPlans();
+      void loadOnboardingProgress();
+    }, 0);
+    return () => window.clearTimeout(pending);
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router]);
@@ -1939,7 +1942,7 @@ function PlanSelection({
               <div className="mb-4 h-px w-full bg-[#EDE5D5]" />
 
               <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.12em] text-[#74664F]">
-                What's included
+                What&apos;s included
               </p>
 
               <ul className="w-full flex-1 space-y-3">
@@ -2154,7 +2157,7 @@ function PaymentStep({
           </p>
 
           <p className="mt-1 text-xs leading-relaxed text-[#81745F]">
-            Your payment is processed through Stripe's secure
+            Your payment is processed through Stripe&apos;s secure
             checkout. KrownBraids does not directly handle or store
             your card details.
           </p>

@@ -1,7 +1,7 @@
 // app/api/auth/marketplace/checkout/route.ts
 import { NextRequest, NextResponse } from "next/server";
 
-const PAYMENT_BACKEND = "https://75e6-82-36-98-104.ngrok-free.app/pservice";
+const PAYMENT_BACKEND = `${process.env.BACKEND_URL?.replace(/\/+$/, "") ?? ""}/pservice`;
 
 export async function POST(request: NextRequest) {
   try {
@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json(data, { status: res.status });
-  } catch (error: any) {
+  } catch (error) {
     console.error("[marketplace/checkout] error:", error);
     return NextResponse.json(
       { error: "Internal server error" },

@@ -105,7 +105,8 @@ export default function RejectedPage() {
   }, [router]);
 
   useEffect(() => {
-    loadApplication();
+    const pending = window.setTimeout(loadApplication, 0);
+    return () => window.clearTimeout(pending);
   }, [loadApplication]);
 
   const handleRetry = () => {
@@ -194,7 +195,7 @@ export default function RejectedPage() {
           </div>
 
           <h1 className="text-xl font-bold text-[#302719]">
-            We couldn't load your application
+            We couldn&apos;t load your application
           </h1>
 
           <p className="text-sm text-[#81745F] mt-3 leading-relaxed">

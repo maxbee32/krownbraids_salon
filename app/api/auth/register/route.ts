@@ -34,7 +34,7 @@ export async function POST(request: Request) {
     // ==========================================
 
     const backendUrl =
-      "https://75e6-82-36-98-104.ngrok-free.app/sservice/api/v1/auth/salon-owner/register";
+      `${process.env.BACKEND_URL?.replace(/\/+$/, "") ?? ""}/sservice/api/v1/auth/salon-owner/register`;
 
     console.log("Calling backend:", backendUrl);
 

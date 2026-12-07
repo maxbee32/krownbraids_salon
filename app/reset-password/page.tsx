@@ -27,7 +27,8 @@ function ResetPasswordContent() {
   const searchParams = useSearchParams();
   const emailFromQuery = searchParams.get("email") || "";
 
-  const [email, setEmail] = useState(emailFromQuery);
+  const [editedEmail, setEmail] = useState<{ query: string; email: string } | null>(null);
+  const email = editedEmail?.query === emailFromQuery ? editedEmail.email : emailFromQuery;
   const [otp, setOtp] = useState(["", "", "", ""]);
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -38,12 +39,6 @@ function ResetPasswordContent() {
 
   const firstOtpRef = useRef<HTMLInputElement>(null);
   const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
-
-  useEffect(() => {
-    if (emailFromQuery) {
-      setEmail(emailFromQuery);
-    }
-  }, [emailFromQuery]);
 
   useEffect(() => {
     if (!success) {
@@ -377,7 +372,7 @@ function ResetPasswordContent() {
                           id="reset-email"
                           type="email"
                           value={email}
-                          onChange={(e) => setEmail(e.target.value)}
+                          onChange={(e) => setEmail({ query: emailFromQuery, email: e.target.value })}
                           required
                           autoComplete="email"
                           placeholder="you@example.com"
@@ -556,7 +551,7 @@ function ResetPasswordContent() {
                 {/* Footer links */}
                 <div className="mt-8 pt-6 border-t border-[#EDE5D5] space-y-4 text-center">
                   <p className="text-sm text-[#81745F]">
-                    Didn't receive a code?{" "}
+                    Didn&apos;t receive a code?{" "}
                     <Link
                       href={
                         email

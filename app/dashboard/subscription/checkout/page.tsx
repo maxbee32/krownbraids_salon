@@ -26,7 +26,7 @@ function Inner() {
       return;
     }
     for (let i = 0; i < 15; i++) {
-      const r = await fetch(`/api/auth/stripe/verify/${sessionId}`);
+      const r = await fetch(`/api/auth/stripe/verify/${sessionId}`, { headers: { Authorization: `Bearer ${localStorage.getItem("adminToken") ?? ""}` } });
       if (r.ok) {
         const d = await r.json();
         if (d.status === "SUCCESS") {

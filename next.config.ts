@@ -1,16 +1,19 @@
-import type { NextConfig } from "next";
+﻿import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // Add the images configuration here
+  output: "standalone",
+  poweredByHeader: false,
+
   images: {
     remotePatterns: [
       {
-        protocol: 'https',
-        hostname: 'images.unsplash.com',
-        pathname: '/**',
+        protocol: "https",
+        hostname: "images.unsplash.com",
+        pathname: "/**",
       },
     ],
   },
+
   experimental: {
     serverActions: {
       bodySizeLimit: "50mb",

@@ -404,10 +404,9 @@ export default function MarketplaceOrdersPage() {
   }, [router]);
 
   useEffect(() => {
-    fetchOrders();
-
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    const pending = window.setTimeout(fetchOrders, 0);
+    return () => window.clearTimeout(pending);
+  }, [fetchOrders]);
 
   /* ------------------------------------------------------------------------ */
   /* Session expiry                                                           */

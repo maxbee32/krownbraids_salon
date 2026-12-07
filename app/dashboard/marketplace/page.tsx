@@ -1,6 +1,8 @@
 // app/dashboard/marketplace/page.tsx
 "use client";
 
+import { useHydrated } from "@/lib/useHydrated";
+
 import { useState, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -253,7 +255,7 @@ export default function MarketplacePage() {
         const json = await res.json();
         const raw = Array.isArray(json) ? json : json.data || [];
 
-        const mapped: Product[] = raw.map((p: any) => ({
+        const mapped: Product[] = raw.map((p: Omit<Product, "price" | "compareAtPrice"> & { price: number | string; compareAtPrice?: number | string }) => ({
           id: p.id,
           name: p.name,
           description: p.description || "",
@@ -336,21 +338,27 @@ export default function MarketplacePage() {
 
   /* ---------- Persist cart ---------- */
 
-  useEffect(() => {
-    const saved = localStorage.getItem("salonCart");
+  const [cartLoaded, setCartLoaded] = useState(false);
 
-    if (saved) {
-      try {
-        setCart(JSON.parse(saved));
-      } catch {
-        // Ignore invalid stored cart data.
+  useEffect(() => {
+    const pending = window.requestAnimationFrame(() => {
+      const saved = localStorage.getItem("salonCart");
+      if (saved) {
+        try {
+          const contents: CartItem[] = JSON.parse(saved);
+          if (Array.isArray(contents)) setCart(contents);
+        } catch {
+          // A malformed cart cannot be restored.
+        }
       }
-    }
+      setCartLoaded(true);
+    });
+    return () => window.cancelAnimationFrame(pending);
   }, []);
 
   useEffect(() => {
-    localStorage.setItem("salonCart", JSON.stringify(cart));
-  }, [cart]);
+    if (cartLoaded) localStorage.setItem("salonCart", JSON.stringify(cart));
+  }, [cart, cartLoaded]);
 
   /* ---------- Session event ---------- */
 
@@ -599,9 +607,9 @@ export default function MarketplacePage() {
         total: Number(json.total),
         currency: json.currency ?? "GBP",
       });
-    } catch (err: any) {
+    } catch (err) {
       setCheckoutError(
-        err.message ?? "Checkout failed."
+        err instanceof Error ? err.message : "Checkout failed."
       );
     } finally {
       setCheckoutLoading(false);
@@ -1293,11 +1301,8 @@ function CartDrawer({
   onClear: () => void;
   onProceed: () => void;
 }) {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useHydrated();
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -1557,11 +1562,8 @@ function ProductModal({
   onAdd: (qty: number) => void;
 }) {
   const [quantity, setQuantity] = useState(1);
-  const [mounted, setMounted] = useState(false);
+  const mounted = useHydrated();
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   useEffect(() => {
     const previous = document.body.style.overflow;
@@ -1795,11 +1797,8 @@ function ShippingModal({
   error: string | null;
   total: number;
 }) {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useHydrated();
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   useEffect(() => {
     const previous = document.body.style.overflow;
@@ -2096,7 +2095,7 @@ function PostcodeLookup({
       }
 
       const options: AddressOption[] = results.map(
-        (r: any) => ({
+        (r: Partial<AddressOption>) => ({
           line_1: r.line_1 || "",
           line_2: r.line_2 || "",
           post_town: r.post_town || "",
@@ -2280,7 +2279,7 @@ function MarketplaceCheckoutModal({
   onClose: () => void;
   onComplete: () => void;
 }) {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useHydrated();
   const [paid, setPaid] = useState(false);
   const [finalising, setFinalising] = useState(false);
   const [verificationError, setVerificationError] =
@@ -2288,9 +2287,6 @@ function MarketplaceCheckoutModal({
 
   const [completed, setCompleted] = useState(false);
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   useEffect(() => {
     const previous = document.body.style.overflow;

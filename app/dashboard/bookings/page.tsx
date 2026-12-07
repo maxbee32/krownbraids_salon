@@ -28,6 +28,7 @@ import {
 } from "@heroicons/react/24/outline";
 
 import { CheckIcon as CheckIconSolid } from "@heroicons/react/24/solid";
+import { BookingImageLink } from "@/app/components/BookingImageLink";
 import { resolveBookingImageUrl } from "@/lib/imageUrl";
 
 /* -------------------------------------------------------------------------- */
@@ -298,7 +299,12 @@ export default function BookingsPage() {
         throw new Error("Failed to load bookings");
       }
 
-      const data: any[] = await response.json();
+      const data: {
+        id: string | number; salonId?: string | number; serviceId?: string; serviceName?: string;
+        customerName?: string; customerEmail?: string; customerPhone?: string; appointmentDate?: string;
+        appointmentTime?: string; durationMinutes?: number; servicePrice?: number | string;
+        status: string; notes?: string; paymentStatus?: string; referenceImages?: Booking["referenceImages"];
+      }[] = await response.json();
 
       const mapped: Booking[] = data.map((booking) => ({
         id: String(booking.id),
@@ -331,7 +337,8 @@ export default function BookingsPage() {
   }, [router]);
 
   useEffect(() => {
-    fetchBookings();
+    const pending = window.setTimeout(fetchBookings, 0);
+    return () => window.clearTimeout(pending);
   }, [fetchBookings]);
 
   useEffect(() => {
@@ -1451,16 +1458,16 @@ function BookingDetailsModal({
                     );
 
                     return (
-                      <a
+                      <BookingImageLink
                         key={`${filename}-${index}`}
-                        href={url}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                        url={url}
+                              tokenKey="adminToken"
                         className="group relative aspect-square overflow-hidden rounded-xl border border-[#E6DDCA] bg-[#F4F0E8] transition hover:border-[#B98A4B]"
                       >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        {(imageUrl) => <>
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
-                          src={url}
+                          src={imageUrl}
                           alt={`Booking reference ${index + 1}`}
                           className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                         />
@@ -1468,7 +1475,8 @@ function BookingDetailsModal({
                         <div className="absolute inset-0 flex items-center justify-center bg-[#302719]/0 transition group-hover:bg-[#302719]/20">
                           <EyeIcon className="h-5 w-5 text-white opacity-0 transition group-hover:opacity-100" />
                         </div>
-                      </a>
+                      </>}
+                            </BookingImageLink>
                     );
                   })}
                 </div>

@@ -2,7 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 const BACKEND_URL =
-  "https://75e6-82-36-98-104.ngrok-free.app/servicesservice/api/v1/services";
+  `${process.env.BACKEND_URL?.replace(/\/+$/, "") ?? ""}/aservice/api/v1/auth`;
 
 // =====================================================
 // GET CATEGORY BY ID
@@ -34,7 +34,6 @@ export async function GET(
       );
     }
 
-    const token = authHeader.substring(7);
 
     if (!categoryId) {
       return NextResponse.json(
@@ -46,14 +45,13 @@ export async function GET(
       );
     }
 
-    const backendUrl = `${BACKEND_URL}/categories/${categoryId}`;
+    const backendUrl = `${BACKEND_URL}/categories/${encodeURIComponent(categoryId)}`;
     console.log("Calling backend:", backendUrl);
 
     // Call Spring Boot backend
     const backendResponse = await fetch(backendUrl, {
       method: "GET",
       headers: {
-        "Authorization": `Bearer ${token}`,
         "Content-Type": "application/json",
         "Accept": "application/json",
       },

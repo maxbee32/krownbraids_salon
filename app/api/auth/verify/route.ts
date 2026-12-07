@@ -2,7 +2,7 @@
 import { NextResponse } from "next/server";
 
 const BACKEND_URL =
-  "https://75e6-82-36-98-104.ngrok-free.app/sservice/api/v1/auth/salon-owner";
+  `${process.env.BACKEND_URL?.replace(/\/+$/, "") ?? ""}/sservice/api/v1/auth/salon-owner`;
 
 // =====================================================
 // VERIFY SALON OWNER EMAIL
@@ -88,7 +88,7 @@ export async function POST(request: Request) {
     const rawResponse = await backendResponse.text();
     console.log("Raw backend verify response:", rawResponse);
 
-    let data: any;
+    let data: { message?: string; error?: string };
 
     try {
       data = JSON.parse(rawResponse);
@@ -190,7 +190,7 @@ export async function PUT(request: Request) {
     const rawResponse = await backendResponse.text();
     console.log("Raw backend resend response:", rawResponse);
 
-    let data: any;
+    let data: { message?: string; error?: string };
 
     try {
       data = JSON.parse(rawResponse);

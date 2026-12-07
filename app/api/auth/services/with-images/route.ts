@@ -2,7 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 const BACKEND_URL =
-  "https://75e6-82-36-98-104.ngrok-free.app/servicesservice/api/v1/auth/services";
+  `${process.env.BACKEND_URL?.replace(/\/+$/, "") ?? ""}/servicesservice/api/v1/auth/services`;
 
 export async function POST(request: NextRequest) {
   try {
@@ -31,7 +31,7 @@ export async function POST(request: NextRequest) {
     const formData = await request.formData();
 
     // Extract service data
-    let serviceJson: any;
+    let serviceJson: unknown;
     const serviceData = formData.get("service");
 
     if (serviceData instanceof Blob) {

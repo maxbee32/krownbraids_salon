@@ -271,7 +271,7 @@ export default function SupportPage() {
 
           <div>
             <p className="text-xs font-semibold text-[#57463A]">
-              We're here to help
+              We&apos;re here to help
             </p>
             <p className="text-[10px] text-[#A29488]">
               Support centre
@@ -421,7 +421,7 @@ export default function SupportPage() {
               </h3>
 
               <p className="mt-2 text-xs leading-relaxed text-[#A09286]">
-                We couldn't find anything matching your search. Try another
+                We couldn&apos;t find anything matching your search. Try another
                 keyword or send us a support ticket.
               </p>
 
@@ -529,7 +529,7 @@ export default function SupportPage() {
                       Support ticket
                     </h2>
                     <p className="mt-0.5 text-[11px] text-[#9B8A7B]">
-                      We're ready to help you.
+                      We&apos;re ready to help you.
                     </p>
                   </div>
                 </div>
@@ -575,7 +575,7 @@ export default function SupportPage() {
 
                   <>
                     <p className="mb-5 text-xs leading-6 text-[#96877B]">
-                      Tell us what's happening and we'll get back to you by
+                      Tell us what&apos;s happening and we&apos;ll get back to you by
                       email.
                     </p>
 
@@ -815,11 +815,11 @@ export default function SupportPage() {
 
               <div>
                 <p className="text-xs font-bold text-[#63745B]">
-                  We're happy to help
+                  We&apos;re happy to help
                 </p>
 
                 <p className="mt-1 text-[11px] leading-5 text-[#829078]">
-                  Whether it's a booking question, payment issue or account
+                  Whether it&apos;s a booking question, payment issue or account
                   query, our team is here to support your business.
                 </p>
               </div>

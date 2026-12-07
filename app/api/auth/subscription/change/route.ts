@@ -1,13 +1,37 @@
 // app/api/auth/subscription/change/route.ts
 import { NextRequest, NextResponse } from "next/server";
 
-const AUTH_BACKEND = "https://75e6-82-36-98-104.ngrok-free.app/aservice";
-const BUSINESS_BACKEND = "https://75e6-82-36-98-104.ngrok-free.app/bservice";
-const PAYMENT_BACKEND = "https://75e6-82-36-98-104.ngrok-free.app/pservice";
+const AUTH_BACKEND = `${process.env.BACKEND_URL?.replace(/\/+$/, "") ?? ""}/aservice`;
+const BUSINESS_BACKEND = `${process.env.BACKEND_URL?.replace(/\/+$/, "") ?? ""}/bservice`;
+const PAYMENT_BACKEND = `${process.env.BACKEND_URL?.replace(/\/+$/, "") ?? ""}/pservice`;
 
 const NGrok_HEADERS = { "ngrok-skip-browser-warning": "true" } as const;
 
-function unwrap<T = any>(body: any): T {
+interface OnboardingDetails {
+  salonId?: number;
+  id?: number;
+}
+
+interface SalonDetails {
+  id: number;
+  selectedPlanId?: number;
+  subscriptionStartDate?: string;
+  SubscriptionStartDate?: string;
+}
+
+interface CheckoutResponse {
+  message?: string;
+  error?: string;
+  clientSecret?: string;
+  client_secret?: string;
+  url?: string;
+  checkoutUrl?: string;
+  sessionId?: string;
+  id?: string;
+  amount?: number;
+}
+
+function unwrap<T>(body: unknown): T {
   if (body && typeof body === "object" && "data" in body && body.data != null) {
     return body.data as T;
   }
@@ -30,7 +54,7 @@ async function loadSalonForUser(token: string) {
     return null;
   }
 
-  const onboarding = unwrap<any>(await onboardingRes.json());
+  const onboarding = unwrap<OnboardingDetails>(await onboardingRes.json());
   const salonId: number | undefined = onboarding?.salonId ?? onboarding?.id;
   if (!salonId) return null;
 
@@ -49,7 +73,7 @@ async function loadSalonForUser(token: string) {
     return null;
   }
 
-  return unwrap<any>(await salonRes.json());
+  return unwrap<SalonDetails>(await salonRes.json());
 }
 
 export async function POST(request: NextRequest) {
@@ -150,12 +174,6 @@ export async function POST(request: NextRequest) {
 
     /* ---------- 4a. FREE plan → apply immediately ---------- */
     if (isRequestingFree) {
-      const now = new Date();
-      const trialDays = Number(requestedPlan.trialDays) > 0
-        ? Number(requestedPlan.trialDays)
-        : 30;
-      const end = new Date(now.getTime() + trialDays * 24 * 60 * 60 * 1000);
-
       const res = await fetch(
         `${BUSINESS_BACKEND}/api/v1/auth/business/salons/${salonId}/subscription`,
         {
@@ -167,8 +185,8 @@ export async function POST(request: NextRequest) {
           },
           body: JSON.stringify({
             planId: requestedPlanId,
-            subscriptionStartDate: now.toISOString(),
-            subscriptionEndDate: end.toISOString(),
+
+
           }),
         }
       );
@@ -217,7 +235,7 @@ export async function POST(request: NextRequest) {
     );
 
     const checkoutRaw = await checkoutRes.text();
-    let checkout: any;
+    let checkout: CheckoutResponse;
     try {
       checkout = checkoutRaw ? JSON.parse(checkoutRaw) : {};
     } catch {
@@ -280,7 +298,7 @@ export async function POST(request: NextRequest) {
       planCode: requestedPlan.code,
       billingCycle,
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error("[subscription-change] error:", error);
     return NextResponse.json(
       { message: "Internal server error" },

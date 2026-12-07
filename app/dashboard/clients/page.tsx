@@ -1,6 +1,8 @@
 
 "use client";
 
+import { useHydrated } from "@/lib/useHydrated";
+
 import { useState, useEffect, useMemo } from "react";
 import {
   MagnifyingGlassIcon,
@@ -140,6 +142,7 @@ const initials = (name: string) =>
 /* ------------------------------------------------------------------ */
 
 export default function ClientsPage() {
+  const [referenceTime] = useState(Date.now);
   const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -182,7 +185,7 @@ export default function ClientsPage() {
         const json = await res.json();
         const raw = Array.isArray(json) ? json : json.data || [];
 
-        const mapped: Client[] = raw.map((c: any) => ({
+        const mapped: Client[] = raw.map((c: { id?: string | number; email?: string; name?: string; firstName?: string; lastName?: string; phone?: string; phoneNumber?: string; totalBookings?: number; totalSpent?: number | string; lastVisit?: string; createdAt?: string; notes?: string }) => ({
           id: String(c.id ?? c.email ?? ""),
           name:
             c.name ||
@@ -294,7 +297,7 @@ export default function ClientsPage() {
         if (isNaN(visitTime)) return false;
 
         const days =
-          (Date.now() - visitTime) / (1000 * 60 * 60 * 24);
+          (referenceTime - visitTime) / (1000 * 60 * 60 * 24);
 
         return days >= 0 && days <= 90;
       }).length,
@@ -306,7 +309,7 @@ export default function ClientsPage() {
           ? totalRevenue / clients.length
           : 0,
     };
-  }, [clients]);
+  }, [clients, referenceTime]);
 
   /* ---------------------------------------------------------------- */
   /* Render                                                           */
@@ -704,11 +707,8 @@ function ClientModal({
   client: Client;
   onClose: () => void;
 }) {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useHydrated();
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   useEffect(() => {
     if (!mounted) return;

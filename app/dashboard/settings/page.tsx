@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useCallback, useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
   IdentificationIcon,
@@ -263,10 +263,7 @@ export default function SettingsPage() {
   /* Fetch salon data                                                 */
   /* ---------------------------------------------------------------- */
 
-  useEffect(() => {
-    fetchSalonData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+
 
   useEffect(() => {
     const handler = () => {
@@ -283,7 +280,7 @@ export default function SettingsPage() {
     };
   }, []);
 
-  const fetchSalonData = async () => {
+  const fetchSalonData = useCallback(async () => {
     setLoading(true);
     setError(null);
 
@@ -391,7 +388,12 @@ export default function SettingsPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [router]);
+
+  useEffect(() => {
+    const pending = window.setTimeout(fetchSalonData, 0);
+    return () => window.clearTimeout(pending);
+  }, [fetchSalonData]);
 
   /* ---------------------------------------------------------------- */
   /* Image uploads                                                    */
@@ -1576,7 +1578,7 @@ export default function SettingsPage() {
                 <div className="mb-5 flex items-start gap-3 rounded-xl border border-[#E8E1D5] bg-[#FAF7F1] p-4">
                   <InformationCircleIcon className="mt-0.5 h-5 w-5 flex-shrink-0 text-[#A18461]" />
                   <p className="text-xs leading-5 text-[#8B7C6C]">
-                    These hours represent your salon's general availability.
+                    These hours represent your salon&apos;s general availability.
                     Make sure they reflect the times you can accept appointments.
                   </p>
                 </div>
@@ -1771,7 +1773,7 @@ export default function SettingsPage() {
                       Your preferences matter
                     </p>
                     <p className="mt-1 text-xs leading-5 text-[#978B7C]">
-                      Changing these preferences updates your salon's
+                      Changing these preferences updates your salon&apos;s
                       notification settings. Some essential account-related
                       communications may still be sent.
                     </p>
