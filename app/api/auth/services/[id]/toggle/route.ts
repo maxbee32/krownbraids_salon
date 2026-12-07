@@ -18,10 +18,10 @@ export async function PATCH(
     const params = await context.params;
     const serviceId = params.id;
     
-    console.log("=== Toggle Service Active Status API Route ===");
-    console.log("Service ID from params:", serviceId);
-    console.log("Full URL:", request.url);
-    console.log("Params object:", params);
+    ;
+    ;
+    ;
+    ;
 
     const authHeader = request.headers.get("authorization");
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
@@ -35,7 +35,7 @@ export async function PATCH(
 
     // ✅ Validate serviceId
     if (!serviceId || serviceId === 'undefined' || serviceId === '') {
-      console.error("❌ Invalid service ID:", serviceId);
+      console.error("❌ Invalid service ID:");
       return NextResponse.json(
         { message: "Valid Service ID is required" },
         { status: 400 }
@@ -43,7 +43,7 @@ export async function PATCH(
     }
 
     const backendUrl = `${BACKEND_URL}/${serviceId}/toggle-active`;
-    console.log("Calling backend:", backendUrl);
+    ;
 
     const backendResponse = await fetch(backendUrl, {
       method: "PATCH",
@@ -55,8 +55,8 @@ export async function PATCH(
     });
 
     const rawResponse = await backendResponse.text();
-    console.log("Backend status:", backendResponse.status);
-    console.log("Raw backend response:", rawResponse);
+    ;
+    ;
 
     let data;
     try {
@@ -74,7 +74,7 @@ export async function PATCH(
 
     return NextResponse.json(data, { status: backendResponse.status });
   } catch (error) {
-    console.error("Toggle service status API error:", error);
+    console.error("Toggle service status API error:");
     return NextResponse.json(
       { message: "Internal server error" },
       { status: 500 }

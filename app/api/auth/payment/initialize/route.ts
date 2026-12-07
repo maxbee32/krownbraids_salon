@@ -7,7 +7,7 @@ const PAYMENT_SERVICE_URL =
 
 export async function POST(request: Request) {
   try {
-    console.log("=== Salon Stripe Session API Route ===");
+    ;
 
     const authorization = request.headers.get("authorization");
     if (!authorization || !authorization.startsWith("Bearer ")) {
@@ -20,7 +20,7 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { salonId, planId, billingCycle } = body;
 
-    console.log("Stripe session request:", { salonId, planId, billingCycle });
+    ;
 
     if (!salonId) {
       return NextResponse.json(
@@ -86,7 +86,7 @@ export async function POST(request: Request) {
       message: "Payment session created",
     });
   } catch (error) {
-    console.error("Stripe session API error:", error);
+    console.error("Stripe session API error:");
     return NextResponse.json(
       { success: false, message: "Internal server error" },
       { status: 500 }

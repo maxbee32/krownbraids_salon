@@ -11,21 +11,21 @@ const BACKEND_URL =
 
 export async function GET(request: NextRequest) {
   try {
-    console.log("=== Get Services API Route ===");
-    console.log("Full URL:", request.url);
+    ;
+    ;
 
     let authHeader = request.headers.get("authorization");
-    console.log("Auth header from 'authorization':", authHeader ? "Present" : "Missing");
+    ;
 
     if (!authHeader) {
       authHeader = request.headers.get("Authorization");
-      console.log("Auth header from 'Authorization':", authHeader ? "Present" : "Missing");
+      ;
     }
 
-    console.log("All headers:", Object.fromEntries(request.headers));
+    ;
 
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
-      console.log("❌ No valid auth header found");
+      ;
       return NextResponse.json(
         { message: "Authorization token is required" },
         { status: 401 }
@@ -33,15 +33,15 @@ export async function GET(request: NextRequest) {
     }
 
     const token = authHeader.substring(7);
-    console.log("Token extracted:", token.substring(0, 30) + "...");
+    ;
 
     const { searchParams } = new URL(request.url);
     const salonId = searchParams.get("salonId");
 
-    console.log("Salon ID from query:", salonId);
+    ;
 
     if (!salonId) {
-      console.log("❌ Salon ID is missing");
+      ;
       return NextResponse.json(
         { message: "Salon ID is required" },
         { status: 400 }
@@ -49,7 +49,7 @@ export async function GET(request: NextRequest) {
     }
 
     const backendUrl = `${BACKEND_URL}/salon/${salonId}`;
-    console.log("Calling backend:", backendUrl);
+    ;
 
     const backendResponse = await fetch(backendUrl, {
       method: "GET",
@@ -60,10 +60,10 @@ export async function GET(request: NextRequest) {
       },
     });
 
-    console.log("Backend status:", backendResponse.status);
+    ;
 
     const rawResponse = await backendResponse.text();
-    console.log("Raw backend response:", rawResponse);
+    ;
 
     let data;
     try {
@@ -73,7 +73,7 @@ export async function GET(request: NextRequest) {
     }
 
     if (!backendResponse.ok) {
-      console.log("❌ Backend returned error:", backendResponse.status);
+      ;
 
       if (backendResponse.status === 401 || backendResponse.status === 403) {
         return NextResponse.json(
@@ -88,11 +88,11 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    console.log("✅ Services fetched successfully");
+    ;
     return NextResponse.json(data, { status: backendResponse.status });
 
   } catch (error) {
-    console.error("Get services API error:", error);
+    console.error("Get services API error:");
     return NextResponse.json(
       { message: "Internal server error" },
       { status: 500 }
@@ -107,8 +107,8 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    console.log("=== Create Service API Route (No Images) ===");
-    console.log("Full URL:", request.url);
+    ;
+    ;
 
     const authHeader = request.headers.get("authorization");
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
@@ -131,10 +131,10 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.text();
-    console.log("Service payload:", body);
+    ;
 
     const backendUrl = `${BACKEND_URL}/salon/${salonId}`;
-    console.log("Calling backend:", backendUrl);
+    ;
 
     const backendResponse = await fetch(backendUrl, {
       method: "POST",
@@ -147,8 +147,8 @@ export async function POST(request: NextRequest) {
     });
 
     const rawResponse = await backendResponse.text();
-    console.log("Backend status:", backendResponse.status);
-    console.log("Raw backend response:", rawResponse);
+    ;
+    ;
 
     let data;
     try {
@@ -166,7 +166,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(data, { status: backendResponse.status });
   } catch (error) {
-    console.error("Create service API error:", error);
+    console.error("Create service API error:");
     return NextResponse.json(
       { message: "Internal server error" },
       { status: 500 }

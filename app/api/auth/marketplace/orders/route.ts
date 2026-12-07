@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
     const data = await res.json().catch(() => ({}));
     return NextResponse.json(data, { status: res.status });
   } catch (error) {
-    console.error("[marketplace/orders] error:", error);
+    console.error("[marketplace/orders] error:");
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

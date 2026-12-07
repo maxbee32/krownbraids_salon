@@ -6,7 +6,7 @@ const BACKEND_URL =
 
 export async function POST(request: Request) {
   try {
-    console.log("=== Create Salon API Route ===");
+    ;
 
     const body = await request.json();
 
@@ -33,8 +33,8 @@ export async function POST(request: Request) {
 
     const backendUrl = `${BACKEND_URL}/add-business`;
 
-    console.log("Calling business service:", backendUrl);
-    console.log("Request body:", body);
+    ;
+    ;
 
     // ==========================================
     // Call Business Service
@@ -49,7 +49,7 @@ export async function POST(request: Request) {
       body: JSON.stringify(body),
     });
 
-    console.log("Business service status:", response.status);
+    ;
 
     // ==========================================
     // Read Response
@@ -57,7 +57,7 @@ export async function POST(request: Request) {
 
     const rawResponse = await response.text();
 
-    console.log("Raw response:", rawResponse);
+    ;
 
     let data;
 
@@ -93,7 +93,7 @@ export async function POST(request: Request) {
       status: response.status,
     });
   } catch (error) {
-    console.error("Create salon API error:", error);
+    console.error("Create salon API error:");
 
     return NextResponse.json(
       {

@@ -12,8 +12,8 @@ export async function PATCH(
     // Next.js 15: params is a Promise — must await
     const { id } = await context.params;
 
-    console.log('=== Mark Notification Read API Route ===');
-    console.log('Notification ID:', id);
+    ;
+    ;
 
     const authorization =
       request.headers.get('authorization') ||
@@ -27,7 +27,7 @@ export async function PATCH(
     }
 
     const target = `${BACKEND_URL}/${id}/read`;
-    console.log('Calling notification service:', target);
+    ;
 
     const response = await fetch(target, {
       method: 'PATCH',
@@ -39,7 +39,7 @@ export async function PATCH(
       cache: 'no-store',
     });
 
-    console.log('Notification service status:', response.status);
+    ;
 
     // Backend returns 204 No Content on success
     if (response.status === 204) {
@@ -67,7 +67,7 @@ export async function PATCH(
 
     return NextResponse.json(data, { status: response.status });
   } catch (error) {
-    console.error('Mark notification read API error:', error);
+    console.error("Mark notification read API error:");
     return NextResponse.json(
       { message: 'Internal server error' },
       { status: 500 }

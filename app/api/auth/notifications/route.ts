@@ -5,7 +5,7 @@ const BACKEND_URL =
 
 export async function GET(request: Request) {
   try {
-    console.log("=== List Notifications API Route ===");
+    ;
 
     const authorization =
       request.headers.get("authorization") ||
@@ -25,7 +25,7 @@ export async function GET(request: Request) {
       ? `${BACKEND_URL}?unread=${encodeURIComponent(unread)}`
       : BACKEND_URL;
 
-    console.log("Calling notification service:", target);
+    ;
 
     const response = await fetch(target, {
       method: "GET",
@@ -36,10 +36,10 @@ export async function GET(request: Request) {
       cache: "no-store",
     });
 
-    console.log("Notification service status:", response.status);
+    ;
 
     const rawResponse = await response.text();
-    console.log("Raw notifications response:", rawResponse || "[empty]");
+    ;
 
     let data: unknown;
     try {
@@ -63,7 +63,7 @@ export async function GET(request: Request) {
     return NextResponse.json(data, { status: response.status });
 
   } catch (error) {
-    console.error("List notifications API error:", error);
+    console.error("List notifications API error:");
     return NextResponse.json(
       { message: "Internal server error" },
       { status: 500 }

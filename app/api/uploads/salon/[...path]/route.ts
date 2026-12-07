@@ -14,7 +14,7 @@ export async function GET(
     const filePath = path.join("/");
 
     const url = `${BACKEND_URL}/api/v1/auth/business/salons/images/${filePath}`;
-    console.log("[salon-img-proxy] fetching:", url);
+    ;
 
     const backendResponse = await fetch(url, {
       headers: { "ngrok-skip-browser-warning": "true" },
@@ -22,11 +22,7 @@ export async function GET(
     });
 
     if (!backendResponse.ok) {
-      console.error(
-        "[salon-img-proxy] upstream failed:",
-        backendResponse.status,
-        url
-      );
+      console.error("[salon-img-proxy] upstream failed:");
       return new NextResponse(null, { status: backendResponse.status });
     }
 
@@ -34,12 +30,7 @@ export async function GET(
       backendResponse.headers.get("content-type") || "image/jpeg";
     const buffer = await backendResponse.arrayBuffer();
 
-    console.log(
-      "[salon-img-proxy] ok:",
-      backendResponse.status,
-      `${buffer.byteLength} bytes`,
-      contentType
-    );
+    ;
 
     return new NextResponse(buffer, {
       status: 200,
@@ -49,7 +40,7 @@ export async function GET(
       },
     });
   } catch (error) {
-    console.error("[salon-img-proxy] error:", error);
+    console.error("[salon-img-proxy] error:");
     return new NextResponse(null, { status: 500 });
   }
 }

@@ -15,9 +15,7 @@ export async function GET(
   try {
     const { id } = await context.params;
 
-    console.log(
-      "=== Find Salon By ID API Route ==="
-    );
+    ;
 
     // ==========================================
     // Validate ID
@@ -59,10 +57,7 @@ export async function GET(
     const backendUrl =
       `${process.env.BACKEND_URL?.replace(/\/+$/, "") ?? ""}/bservice/api/v1/auth/business/salons/${id}`;
 
-    console.log(
-      "Calling business service:",
-      backendUrl
-    );
+    ;
 
     // ==========================================
     // Call Business Service
@@ -132,10 +127,7 @@ export async function GET(
 
   } catch (error) {
 
-    console.error(
-      "Find salon API error:",
-      error
-    );
+    console.error("Find salon API error:");
 
     return NextResponse.json(
       {
@@ -160,8 +152,8 @@ export async function PUT(
   try {
     const { id } = await context.params;
 
-    console.log("=== Update Salon API Route ===");
-    console.log("Salon ID:", id);
+    ;
+    ;
 
     // Validate ID
     if (!id) {
@@ -191,16 +183,13 @@ export async function PUT(
       );
     }
 
-    console.log(
-      "Update payload:",
-      JSON.stringify(body).slice(0, 500)
-    );
+    ;
 
     // Business Service URL
     const backendUrl =
       `${process.env.BACKEND_URL?.replace(/\/+$/, "") ?? ""}/bservice/api/v1/auth/business/salons/${id}`;
 
-    console.log("Calling business service (PUT):", backendUrl);
+    ;
 
     // Call Business Service
     const response = await fetch(backendUrl, {
@@ -227,11 +216,7 @@ export async function PUT(
 
     // Backend error
     if (!response.ok) {
-      console.error(
-        "Business service update failed:",
-        response.status,
-        data
-      );
+      console.error("Business service update failed:");
 
       // Special-case 405 — backend doesn't have @PutMapping
       if (response.status === 405) {
@@ -257,14 +242,14 @@ export async function PUT(
       );
     }
 
-    console.log("✅ Salon updated successfully");
+    ;
 
     return NextResponse.json(data, {
       status: response.status,
     });
 
   } catch (error) {
-    console.error("Update salon API error:", error);
+    console.error("Update salon API error:");
 
     return NextResponse.json(
       { message: "Internal server error" },

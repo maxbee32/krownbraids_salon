@@ -29,16 +29,12 @@ export async function POST(request: NextRequest) {
     const data = await res.json().catch(() => ({}));
 
     if (!res.ok) {
-      console.error(
-        "[marketplace/checkout] failed",
-        res.status,
-        JSON.stringify(data).slice(0, 300)
-      );
+      console.error("[marketplace/checkout] failed");
     }
 
     return NextResponse.json(data, { status: res.status });
   } catch (error) {
-    console.error("[marketplace/checkout] error:", error);
+    console.error("[marketplace/checkout] error:");
     return NextResponse.json(
       { error: "Internal server error" },
       { status: 500 }

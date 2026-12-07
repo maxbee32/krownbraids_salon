@@ -18,9 +18,9 @@ export async function DELETE(
     const params = await context.params;
     const serviceId = params.id;
     
-    console.log("=== Delete Service API Route ===");
-    console.log("Service ID from params:", serviceId);
-    console.log("Full URL:", request.url);
+    ;
+    ;
+    ;
 
     const authHeader = request.headers.get("authorization");
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
@@ -33,7 +33,7 @@ export async function DELETE(
     const token = authHeader.substring(7);
 
     if (!serviceId || serviceId === 'undefined') {
-      console.error("❌ Invalid service ID:", serviceId);
+      console.error("❌ Invalid service ID:");
       return NextResponse.json(
         { message: "Valid Service ID is required" },
         { status: 400 }
@@ -41,7 +41,7 @@ export async function DELETE(
     }
 
     const backendUrl = `${BACKEND_URL}/${serviceId}`;
-    console.log("Calling backend:", backendUrl);
+    ;
 
     const backendResponse = await fetch(backendUrl, {
       method: "DELETE",
@@ -53,7 +53,7 @@ export async function DELETE(
     });
 
     const rawResponse = await backendResponse.text();
-    console.log("Raw backend response:", rawResponse);
+    ;
 
     let data;
     try {
@@ -75,7 +75,7 @@ export async function DELETE(
     );
 
   } catch (error) {
-    console.error("Delete service API error:", error);
+    console.error("Delete service API error:");
     return NextResponse.json(
       { message: "Internal server error" },
       { status: 500 }
@@ -96,8 +96,8 @@ export async function PUT(
     const params = await context.params;
     const serviceId = params.id;
     
-    console.log("=== Update Service API Route ===");
-    console.log("Service ID from params:", serviceId);
+    ;
+    ;
 
     const authHeader = request.headers.get("authorization");
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
@@ -117,10 +117,10 @@ export async function PUT(
     }
 
     const body = await request.json();
-    console.log("Update payload:", body);
+    ;
 
     const backendUrl = `${BACKEND_URL}/${serviceId}`;
-    console.log("Calling backend:", backendUrl);
+    ;
 
     const backendResponse = await fetch(backendUrl, {
       method: "PUT",
@@ -133,7 +133,7 @@ export async function PUT(
     });
 
     const rawResponse = await backendResponse.text();
-    console.log("Raw backend response:", rawResponse);
+    ;
 
     let data;
     try {
@@ -151,7 +151,7 @@ export async function PUT(
 
     return NextResponse.json(data, { status: backendResponse.status });
   } catch (error) {
-    console.error("Update service API error:", error);
+    console.error("Update service API error:");
     return NextResponse.json(
       { message: "Internal server error" },
       { status: 500 }
@@ -172,8 +172,8 @@ export async function GET(
     const params = await context.params;
     const serviceId = params.id;
     
-    console.log("=== Get Service API Route ===");
-    console.log("Service ID from params:", serviceId);
+    ;
+    ;
 
     if (!serviceId || serviceId === 'undefined') {
       return NextResponse.json(
@@ -183,7 +183,7 @@ export async function GET(
     }
 
     const backendUrl = `${BACKEND_URL}/public/${serviceId}`;
-    console.log("Calling backend:", backendUrl);
+    ;
 
     const backendResponse = await fetch(backendUrl, {
       method: "GET",
@@ -194,7 +194,7 @@ export async function GET(
     });
 
     const rawResponse = await backendResponse.text();
-    console.log("Raw backend response:", rawResponse);
+    ;
 
     let data;
     try {
@@ -212,7 +212,7 @@ export async function GET(
 
     return NextResponse.json(data, { status: backendResponse.status });
   } catch (error) {
-    console.error("Get service API error:", error);
+    console.error("Get service API error:");
     return NextResponse.json(
       { message: "Internal server error" },
       { status: 500 }

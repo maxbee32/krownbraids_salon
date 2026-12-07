@@ -18,8 +18,8 @@ export async function GET(
     const params = await context.params;
     const categoryId = params.id;
     
-    console.log("=== Get Category by ID API Route ===");
-    console.log("Category ID:", categoryId);
+    ;
+    ;
 
     // Get the authorization token from the request headers
     const authHeader = request.headers.get("authorization");
@@ -46,7 +46,7 @@ export async function GET(
     }
 
     const backendUrl = `${BACKEND_URL}/categories/${encodeURIComponent(categoryId)}`;
-    console.log("Calling backend:", backendUrl);
+    ;
 
     // Call Spring Boot backend
     const backendResponse = await fetch(backendUrl, {
@@ -57,11 +57,11 @@ export async function GET(
       },
     });
 
-    console.log("Backend response status:", backendResponse.status);
+    ;
 
     // Read backend response
     const rawResponse = await backendResponse.text();
-    console.log("Raw backend response:", rawResponse);
+    ;
 
     let data;
     try {
@@ -100,7 +100,7 @@ export async function GET(
       status: backendResponse.status,
     });
   } catch (error) {
-    console.error("Get category by ID API error:", error);
+    console.error("Get category by ID API error:");
 
     return NextResponse.json(
       {

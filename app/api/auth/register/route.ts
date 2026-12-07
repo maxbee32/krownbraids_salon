@@ -5,7 +5,7 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
 
-    console.log("=== Salon Owner Register API Route ===");
+    ;
 
     // ==========================================
     // Validate request body
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
     const backendUrl =
       `${process.env.BACKEND_URL?.replace(/\/+$/, "") ?? ""}/sservice/api/v1/auth/salon-owner/register`;
 
-    console.log("Calling backend:", backendUrl);
+    ;
 
     // ==========================================
     // Call Spring Boot
@@ -61,10 +61,7 @@ export async function POST(request: Request) {
       }
     );
 
-    console.log(
-      "Backend register status:",
-      response.status
-    );
+    ;
 
     // ==========================================
     // Read backend response
@@ -73,10 +70,7 @@ export async function POST(request: Request) {
     const rawResponse =
       await response.text();
 
-    console.log(
-      "Raw backend response:",
-      rawResponse
-    );
+    ;
 
     let data;
 
@@ -123,10 +117,7 @@ export async function POST(request: Request) {
 
   } catch (error) {
 
-    console.error(
-      "Salon owner register API error:",
-      error
-    );
+    console.error("Salon owner register API error:");
 
     return NextResponse.json(
       {

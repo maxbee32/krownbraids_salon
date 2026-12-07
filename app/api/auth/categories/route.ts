@@ -11,7 +11,7 @@ const BACKEND_URL =
 
 export async function GET(request: NextRequest) {
   try {
-    console.log("=== Get Categories API Route ===");
+    ;
 
     const authHeader = request.headers.get("authorization");
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
@@ -32,7 +32,7 @@ export async function GET(request: NextRequest) {
       backendUrl = `${BACKEND_URL}/categories`;
     }
 
-    console.log("Calling backend:", backendUrl);
+    ;
 
     const backendResponse = await fetch(backendUrl, {
       method: "GET",
@@ -44,7 +44,7 @@ export async function GET(request: NextRequest) {
     });
 
     const rawResponse = await backendResponse.text();
-    console.log("Raw backend response:", rawResponse);
+    ;
 
     let data;
     try {
@@ -62,7 +62,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(data, { status: backendResponse.status });
   } catch (error) {
-    console.error("Get categories API error:", error);
+    console.error("Get categories API error:");
     return NextResponse.json(
       { message: "Internal server error" },
       { status: 500 }

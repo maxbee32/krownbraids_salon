@@ -5,7 +5,7 @@ const BACKEND_URL =
 
 export async function PATCH(request: Request) {
   try {
-    console.log("=== Mark All Notifications Read API Route ===");
+    ;
 
     const authorization =
       request.headers.get("authorization") ||
@@ -19,7 +19,7 @@ export async function PATCH(request: Request) {
     }
 
     const target = `${BACKEND_URL}/read-all`;
-    console.log("Calling notification service:", target);
+    ;
 
     const response = await fetch(target, {
       method: "PATCH",
@@ -29,7 +29,7 @@ export async function PATCH(request: Request) {
       },
     });
 
-    console.log("Notification service status:", response.status);
+    ;
 
     const rawResponse = await response.text();
     let data: unknown;
@@ -54,7 +54,7 @@ export async function PATCH(request: Request) {
     return NextResponse.json(data, { status: response.status });
 
   } catch (error) {
-    console.error("Mark all read API error:", error);
+    console.error("Mark all read API error:");
     return NextResponse.json(
       { message: "Internal server error" },
       { status: 500 }

@@ -25,10 +25,7 @@ export async function GET(request: NextRequest) {
     try {
       data = JSON.parse(rawResponse);
     } catch {
-      console.error(
-        "Non-JSON response from marketplace backend:",
-        rawResponse.slice(0, 200)
-      );
+      console.error("Non-JSON response from marketplace backend:");
       data = {
         success: false,
         message: "Backend returned non-JSON response",
@@ -38,7 +35,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(data, { status: backendResponse.status });
   } catch (error) {
-    console.error("Marketplace products proxy error:", error);
+    console.error("Marketplace products proxy error:");
     return NextResponse.json(
       { success: false, message: "Internal server error", data: [] },
       { status: 500 }

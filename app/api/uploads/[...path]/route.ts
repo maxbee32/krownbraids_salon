@@ -34,7 +34,7 @@ export async function GET(
     }
 
     for (const url of candidates) {
-      console.log("[img] trying:", url);
+      ;
 
       const backendResponse = await fetch(url, {
         headers: {
@@ -45,10 +45,10 @@ export async function GET(
         cache: "no-store",
       });
 
-      console.log("[img] upstream status:", backendResponse.status, url);
+      ;
 
       if (!backendResponse.ok) {
-        console.warn("[img] miss:", backendResponse.status, url);
+        console.warn("[img] miss:");
         continue;
       }
 
@@ -56,7 +56,7 @@ export async function GET(
         backendResponse.headers.get("content-type") || "image/jpeg";
       const buffer = await backendResponse.arrayBuffer();
 
-      console.log("[img] ✅ hit:", url, `(${buffer.byteLength} bytes)`);
+      ;
 
       return new NextResponse(buffer, {
         status: 200,
@@ -67,10 +67,10 @@ export async function GET(
       });
     }
 
-    console.error("[img] all candidates failed for path:", joined);
+    console.error("[img] all candidates failed for path:");
     return new NextResponse(null, { status: 404 });
   } catch (error) {
-    console.error("[img] proxy error:", error);
+    console.error("[img] proxy error:");
     return new NextResponse(null, { status: 500 });
   }
 }

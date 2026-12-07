@@ -45,7 +45,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json(data, { status: upstream.status });
   } catch (err) {
-    console.error('[clients] proxy failed:', err);
+    console.error("[clients] proxy failed:");
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Proxy failed' },
       { status: 502 }

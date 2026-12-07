@@ -21,10 +21,7 @@ export async function GET() {
     try {
       data = JSON.parse(rawResponse);
     } catch {
-      console.error(
-        "Non-JSON response from backend:",
-        rawResponse.slice(0, 200)
-      );
+      console.error("Non-JSON response from backend:");
       data = {
         success: false,
         message: "Backend returned non-JSON response",
@@ -34,7 +31,7 @@ export async function GET() {
 
     return NextResponse.json(data, { status: backendResponse.status });
   } catch (error) {
-    console.error("Get categories API error:", error);
+    console.error("Get categories API error:");
     return NextResponse.json(
       { success: false, message: "Internal server error", data: [] },
       { status: 500 }

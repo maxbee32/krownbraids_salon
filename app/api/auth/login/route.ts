@@ -13,8 +13,8 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
 
-    console.log("=== Salon Owner Login API Route ===");
-    console.log("Login attempt for email:", body.email);
+    ;
+    ;
 
     // Validate request body
     if (!body.email || !body.password) {
@@ -31,7 +31,7 @@ export async function POST(request: Request) {
     // Backend URL
     const backendUrl = `${BACKEND_URL}/login`;
 
-    console.log("Calling backend:", backendUrl);
+    ;
 
     // Call Spring Boot
     const backendResponse = await fetch(backendUrl, {
@@ -46,11 +46,11 @@ export async function POST(request: Request) {
       }),
     });
 
-    console.log("Backend login status:", backendResponse.status);
+    ;
 
     // Read backend response
     const rawResponse = await backendResponse.text();
-    console.log("Raw backend login response:", rawResponse);
+    ;
 
     let data;
 
@@ -140,7 +140,7 @@ export async function POST(request: Request) {
       status: backendResponse.status,
     });
   } catch (error) {
-    console.error("Login API error:", error);
+    console.error("Login API error:");
 
     return NextResponse.json(
       {

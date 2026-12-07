@@ -56,7 +56,7 @@ export async function PATCH(
 
     return NextResponse.json(data, { status: upstream.status });
   } catch (err) {
-    console.error('[salon booking status] proxy failed:', err);
+    console.error("[salon booking status] proxy failed:");
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Proxy failed' },
       { status: 502 }

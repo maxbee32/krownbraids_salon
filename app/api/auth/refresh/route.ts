@@ -33,7 +33,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(data, { status: res.status });
   } catch (error) {
-    console.error("Refresh proxy error:", error);
+    console.error("Refresh proxy error:");
     return NextResponse.json(
       { success: false, message: "Internal server error" },
       { status: 500 }

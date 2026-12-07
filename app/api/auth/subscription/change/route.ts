@@ -46,11 +46,7 @@ async function loadSalonForUser(token: string) {
 
   if (!onboardingRes.ok) {
     const raw = await onboardingRes.text();
-    console.error(
-      "[subscription-change] onboarding lookup failed",
-      "status=", onboardingRes.status,
-      "body=", raw
-    );
+    console.error("[subscription-change] onboarding lookup failed");
     return null;
   }
 
@@ -65,11 +61,7 @@ async function loadSalonForUser(token: string) {
 
   if (!salonRes.ok) {
     const raw = await salonRes.text();
-    console.error(
-      "[subscription-change] salon lookup failed",
-      "status=", salonRes.status,
-      "body=", raw
-    );
+    console.error("[subscription-change] salon lookup failed");
     return null;
   }
 
@@ -103,12 +95,7 @@ export async function POST(request: NextRequest) {
 
     if (!planRes.ok) {
       const rawBody = await planRes.text();
-      console.error(
-        "[subscription-change] plan lookup failed",
-        "status=", planRes.status,
-        "planId=", requestedPlanId,
-        "body=", rawBody
-      );
+      console.error("[subscription-change] plan lookup failed");
       if (planRes.status === 401 || planRes.status === 403) {
         return NextResponse.json(
           { message: "Not allowed to view this plan.", detail: rawBody },
@@ -193,12 +180,7 @@ export async function POST(request: NextRequest) {
 
       const rawText = await res.text();
       if (!res.ok) {
-        console.error(
-          "[subscription-change] free apply failed",
-          "status=", res.status,
-          "salonId=", salonId,
-          "body=", rawText
-        );
+        console.error("[subscription-change] free apply failed");
         return NextResponse.json(
           { message: "Could not activate free plan", detail: rawText },
           { status: 502 }
@@ -243,13 +225,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (!checkoutRes.ok) {
-      console.error(
-        "[subscription-change] checkout failed",
-        "status=", checkoutRes.status,
-        "salonId=", salonId,
-        "planId=", requestedPlanId,
-        "body=", checkoutRaw
-      );
+      console.error("[subscription-change] checkout failed");
       return NextResponse.json(
         {
           message: checkout.message ?? checkout.error ?? "Could not start checkout",
@@ -265,20 +241,10 @@ export async function POST(request: NextRequest) {
       checkout.url ?? checkout.checkoutUrl ?? null;
     const sessionId: string | null = checkout.sessionId ?? checkout.id ?? null;
 
-    console.log("[subscription-change] checkout session created:", {
-      salonId,
-      planId: requestedPlanId,
-      billingCycle,
-      hasClientSecret: !!clientSecret,
-      hasCheckoutUrl: !!checkoutUrl,
-      sessionId,
-    });
+    ;
 
     if (!clientSecret && !checkoutUrl) {
-      console.error(
-        "[subscription-change] Stripe session created but no clientSecret or checkoutUrl returned",
-        checkout
-      );
+      console.error("[subscription-change] Stripe session created but no clientSecret or checkoutUrl returned");
       return NextResponse.json(
         {
           message: "Checkout could not be started — no session returned",
@@ -299,7 +265,7 @@ export async function POST(request: NextRequest) {
       billingCycle,
     });
   } catch (error) {
-    console.error("[subscription-change] error:", error);
+    console.error("[subscription-change] error:");
     return NextResponse.json(
       { message: "Internal server error" },
       { status: 500 }

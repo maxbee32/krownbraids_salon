@@ -5,8 +5,8 @@ const BACKEND_URL =
 
 export async function GET() {
   try {
-    console.log("=== Fetch Active Subscription Plans ===");
-    console.log("Backend URL:", BACKEND_URL);
+    ;
+    ;
 
     const response = await fetch(BACKEND_URL, {
       method: "GET",
@@ -16,17 +16,11 @@ export async function GET() {
       cache: "no-store",
     });
 
-    console.log(
-      "Backend response status:",
-      response.status
-    );
+    ;
 
     const rawResponse = await response.text();
 
-    console.log(
-      "Backend raw response:",
-      rawResponse
-    );
+    ;
 
     let data: { message?: string; error?: string };
 
@@ -57,10 +51,7 @@ export async function GET() {
     });
 
   } catch (error) {
-    console.error(
-      "Subscription plans proxy error:",
-      error
-    );
+    console.error("Subscription plans proxy error:");
 
     return NextResponse.json(
       {

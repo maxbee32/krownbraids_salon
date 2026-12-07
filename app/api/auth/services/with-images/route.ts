@@ -6,7 +6,7 @@ const BACKEND_URL =
 
 export async function POST(request: NextRequest) {
   try {
-    console.log("=== Create Service API Route (With Images) ===");
+    ;
 
     const authHeader = request.headers.get("authorization");
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
@@ -66,8 +66,8 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    console.log("Service payload:", serviceJson);
-    console.log("Images:", images.length);
+    ;
+    ;
 
     const backendFormData = new FormData();
     const serviceBlob = new Blob([JSON.stringify(serviceJson)], {
@@ -80,7 +80,7 @@ export async function POST(request: NextRequest) {
     });
 
     const backendUrl = `${BACKEND_URL}/salon/${salonId}/with-images`;
-    console.log("Calling backend:", backendUrl);
+    ;
 
     const backendResponse = await fetch(backendUrl, {
       method: "POST",
@@ -91,7 +91,7 @@ export async function POST(request: NextRequest) {
     });
 
     const rawResponse = await backendResponse.text();
-    console.log("Raw backend response:", rawResponse);
+    ;
 
     let data;
     try {
@@ -109,7 +109,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(data, { status: backendResponse.status });
   } catch (error) {
-    console.error("Create service API error:", error);
+    console.error("Create service API error:");
     return NextResponse.json(
       { message: "Internal server error" },
       { status: 500 }

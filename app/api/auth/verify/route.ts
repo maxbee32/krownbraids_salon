@@ -11,13 +11,13 @@ const BACKEND_URL =
 
 export async function POST(request: Request) {
   try {
-    console.log("=== Salon Owner Verify OTP API Route ===");
+    ;
 
     // GET JWT FROM FRONTEND
     const authorization = request.headers.get("authorization");
 
-    console.log("Authorization header exists:", !!authorization);
-    console.log("Authorization header value:", authorization ? "Bearer [token]" : "None");
+    ;
+    ;
 
     if (!authorization) {
       return NextResponse.json(
@@ -34,7 +34,7 @@ export async function POST(request: Request) {
     const body = await request.json();
     const otp = body.otp?.toString().trim();
 
-    console.log("OTP received:", otp);
+    ;
 
     // VALIDATE OTP
     if (!otp) {
@@ -62,14 +62,14 @@ export async function POST(request: Request) {
     // BACKEND URL
     const backendUrl = `${BACKEND_URL}/verify-otp`;
 
-    console.log("Calling backend:", backendUrl);
+    ;
 
     // Prepare the request body
     const requestBody = {
       otp: otp,
     };
 
-    console.log("Request body:", requestBody);
+    ;
 
     // CALL SPRING BOOT
     const backendResponse = await fetch(backendUrl, {
@@ -82,11 +82,11 @@ export async function POST(request: Request) {
       body: JSON.stringify(requestBody),
     });
 
-    console.log("Backend verify status:", backendResponse.status);
+    ;
 
     // READ RESPONSE
     const rawResponse = await backendResponse.text();
-    console.log("Raw backend verify response:", rawResponse);
+    ;
 
     let data: { message?: string; error?: string };
 
@@ -129,7 +129,7 @@ export async function POST(request: Request) {
       status: backendResponse.status,
     });
   } catch (error) {
-    console.error("Verify OTP API error:", error);
+    console.error("Verify OTP API error:");
 
     return NextResponse.json(
       {
@@ -151,12 +151,12 @@ export async function POST(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    console.log("=== Salon Owner Resend OTP API Route ===");
+    ;
 
     // GET JWT FROM FRONTEND
     const authorization = request.headers.get("authorization");
 
-    console.log("Authorization header exists:", !!authorization);
+    ;
 
     if (!authorization) {
       return NextResponse.json(
@@ -172,7 +172,7 @@ export async function PUT(request: Request) {
     // BACKEND URL
     const backendUrl = `${BACKEND_URL}/resend-otp`;
 
-    console.log("Calling backend:", backendUrl);
+    ;
 
     // CALL SPRING BOOT
     const backendResponse = await fetch(backendUrl, {
@@ -184,11 +184,11 @@ export async function PUT(request: Request) {
       },
     });
 
-    console.log("Backend resend status:", backendResponse.status);
+    ;
 
     // READ RESPONSE
     const rawResponse = await backendResponse.text();
-    console.log("Raw backend resend response:", rawResponse);
+    ;
 
     let data: { message?: string; error?: string };
 
@@ -230,7 +230,7 @@ export async function PUT(request: Request) {
       status: backendResponse.status,
     });
   } catch (error) {
-    console.error("Resend OTP API error:", error);
+    console.error("Resend OTP API error:");
 
     return NextResponse.json(
       {

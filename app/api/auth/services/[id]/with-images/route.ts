@@ -17,8 +17,8 @@ export async function PUT(
     const params = await context.params;
     const serviceId = params.id;
 
-    console.log("=== Update Service With Images API Route ===");
-    console.log("Service ID from params:", serviceId);
+    ;
+    ;
 
     const authHeader = request.headers.get("authorization");
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
@@ -72,8 +72,8 @@ export async function PUT(
       }
     }
 
-    console.log("Service payload:", serviceJson);
-    console.log("Images:", images.length);
+    ;
+    ;
 
     const backendFormData = new FormData();
     backendFormData.append(
@@ -84,7 +84,7 @@ export async function PUT(
     images.forEach((image) => backendFormData.append("images", image));
 
     const backendUrl = `${BACKEND_URL}/${serviceId}/with-images`;
-    console.log("Calling backend:", backendUrl);
+    ;
 
     const backendResponse = await fetch(backendUrl, {
       method: "PUT",
@@ -95,8 +95,8 @@ export async function PUT(
     });
 
     const rawResponse = await backendResponse.text();
-    console.log("Backend status:", backendResponse.status);
-    console.log("Raw backend response:", rawResponse);
+    ;
+    ;
 
     let data;
     try {
@@ -114,7 +114,7 @@ export async function PUT(
 
     return NextResponse.json(data, { status: backendResponse.status });
   } catch (error) {
-    console.error("Update service (with images) API error:", error);
+    console.error("Update service (with images) API error:");
     return NextResponse.json(
       { message: "Internal server error" },
       { status: 500 }

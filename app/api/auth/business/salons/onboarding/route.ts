@@ -29,7 +29,7 @@ interface OnboardingRequestBody {
 
 export async function GET(request: Request) {
   try {
-    console.log("=== Get Salon Onboarding API Route (GET) ===");
+    ;
 
     const authorization =
       request.headers.get("authorization") ||
@@ -43,7 +43,7 @@ export async function GET(request: Request) {
     }
 
     const backendUrl = `${BACKEND_URL}/onboarding`;
-    console.log("Calling business service:", backendUrl);
+    ;
 
     const response = await fetch(backendUrl, {
       method: "GET",
@@ -54,10 +54,10 @@ export async function GET(request: Request) {
       cache: "no-store",
     });
 
-    console.log("Business service status:", response.status);
+    ;
 
     const rawResponse = await response.text();
-    console.log("Raw onboarding response:", rawResponse || "[empty]");
+    ;
 
     let data: unknown;
     try {
@@ -82,7 +82,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json(data, { status: response.status });
   } catch (error) {
-    console.error("Salon onboarding GET error:", error);
+    console.error("Salon onboarding GET error:");
     return NextResponse.json(
       { message: "Internal server error" },
       { status: 500 }
@@ -96,7 +96,7 @@ export async function GET(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    console.log("=== Save Salon Onboarding API Route (PUT) ===");
+    ;
 
     const body = (await request.json()) as OnboardingRequestBody;
 
@@ -129,8 +129,8 @@ export async function PUT(request: Request) {
 
     const backendUrl = `${BACKEND_URL}/onboarding`;
 
-    console.log("Calling business service:", backendUrl);
-    console.log("Request body:", JSON.stringify(mappedBody, null, 2));
+    ;
+    ;
 
     const response = await fetch(backendUrl, {
       method: "PUT",
@@ -141,10 +141,10 @@ export async function PUT(request: Request) {
       body: JSON.stringify(mappedBody),
     });
 
-    console.log("Business service status:", response.status);
+    ;
 
     const rawResponse = await response.text();
-    console.log("Raw save onboarding response:", rawResponse || "[empty]");
+    ;
 
     let data: unknown;
     try {
@@ -169,7 +169,7 @@ export async function PUT(request: Request) {
 
     return NextResponse.json(data, { status: response.status });
   } catch (error) {
-    console.error("Save onboarding PUT error:", error);
+    console.error("Save onboarding PUT error:");
     return NextResponse.json(
       { message: "Internal server error" },
       { status: 500 }

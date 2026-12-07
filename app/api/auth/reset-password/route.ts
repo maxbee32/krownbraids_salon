@@ -33,7 +33,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(data);
   } catch (error) {
-    console.error("[reset-password] error:", error);
+    console.error("[reset-password] error:");
     return NextResponse.json({ message: "Internal server error" }, { status: 500 });
   }
 }

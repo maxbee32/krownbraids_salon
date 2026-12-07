@@ -27,7 +27,7 @@ export async function POST(
     backendFormData.append("file", file);
 
     const url = `${BACKEND_URL}/api/v1/auth/business/salons/images/${salonId}`;
-    console.log("[salon-upload] posting to:", url);
+    ;
 
     const backendResponse = await fetch(url, {
       method: "POST",
@@ -39,7 +39,7 @@ export async function POST(
     });
 
     const rawText = await backendResponse.text();
-    console.log("[salon-upload] response:", rawText);
+    ;
 
     if (!backendResponse.ok) {
       return NextResponse.json(
@@ -51,7 +51,7 @@ export async function POST(
     // Backend returns the URL as plain text
     return NextResponse.json({ url: rawText.trim() });
   } catch (error) {
-    console.error("[salon-upload] error:", error);
+    console.error("[salon-upload] error:");
     return NextResponse.json({ message: "Upload failed" }, { status: 500 });
   }
 }

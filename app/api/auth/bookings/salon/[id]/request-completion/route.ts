@@ -44,7 +44,7 @@ export async function POST(
 
     return NextResponse.json(JSON.parse(text), { status: upstream.status });
   } catch (err) {
-    console.error('[request-completion] proxy failed:', err);
+    console.error("[request-completion] proxy failed:");
     return NextResponse.json({ error: 'Proxy failed' }, { status: 502 });
   }
 }
