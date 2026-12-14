@@ -53,3 +53,6 @@ next-env.d.ts
 
 # Security scan reports
 gitleaks*.json
+
+/salon-hotfix-release/
+/salon-postcode-fixed/

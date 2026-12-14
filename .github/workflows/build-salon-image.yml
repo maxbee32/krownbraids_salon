@@ -18,6 +18,8 @@ jobs:
     uses: ./.github/workflows/portal-verification.yml
 
   publish:
+    outputs:
+      image_digest: ${{ steps.build.outputs.digest }}
     needs: verify
     if: github.ref == 'refs/heads/security/batch-1-remediation'
     runs-on: ubuntu-latest
@@ -72,3 +74,112 @@ jobs:
         with:
           name: salon-image-manifest
           path: release/salon-image.txt
+
+  deploy:
+    name: Deploy salon development
+    needs: publish
+
+    if: github.ref == 'refs/heads/security/batch-1-remediation'
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    environment:
+      name: development
+      url: https://salon-dev.krownventures.com
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Deployment disabled
+        if: vars.DEPLOY_ENABLED != 'true'
+        run: echo "Automatic deployment is currently disabled"
+
+      - name: Deploy immutable salon image
+        if: vars.DEPLOY_ENABLED == 'true'
+        shell: bash
+
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ vars.DEPLOY_PORT }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+          DEPLOY_SSH_PASSPHRASE: ${{ secrets.DEPLOY_SSH_PASSPHRASE }}
+
+          IMAGE_DIGEST: ${{ needs.publish.outputs.image_digest }}
+
+        run: |
+          set -euo pipefail
+          umask 077
+
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]] || {
+            echo "Invalid image digest"
+            exit 1
+          }
+
+          [[ "$DEPLOY_HOST" == "104.207.86.54" ]]
+          [[ "$DEPLOY_PORT" == "21098" ]]
+          [[ "$DEPLOY_USER" == "krown-salon-deploy" ]]
+
+          : "${DEPLOY_SSH_KEY:?Missing SSH key}"
+          : "${DEPLOY_SSH_KNOWN_HOSTS:?Missing trusted host key}"
+          : "${DEPLOY_SSH_PASSPHRASE:?Missing SSH passphrase}"
+
+          SSH_DIR="$(mktemp -d)"
+
+          cleanup() {
+            ssh-agent -k >/dev/null 2>&1 || true
+            rm -rf -- "$SSH_DIR"
+          }
+
+          trap cleanup EXIT
+
+          printf '%s\n' "$DEPLOY_SSH_KEY" |
+            tr -d '\r' > "$SSH_DIR/deploy_key"
+
+          printf '%s\n' "$DEPLOY_SSH_KNOWN_HOSTS" |
+            tr -d '\r' > "$SSH_DIR/known_hosts"
+
+          chmod 600 "$SSH_DIR/deploy_key"
+          chmod 600 "$SSH_DIR/known_hosts"
+
+          cat > "$SSH_DIR/askpass" <<'ASKPASS'
+          #!/bin/sh
+          printf '%s\n' "$DEPLOY_SSH_PASSPHRASE"
+          ASKPASS
+
+          chmod 700 "$SSH_DIR/askpass"
+
+          eval "$(ssh-agent -s)" >/dev/null
+
+          export SSH_ASKPASS="$SSH_DIR/askpass"
+          export SSH_ASKPASS_REQUIRE=force
+          export DISPLAY=:0
+
+          ssh-add "$SSH_DIR/deploy_key" </dev/null
+
+          unset DEPLOY_SSH_PASSPHRASE
+          unset DEPLOY_SSH_KEY
+
+          rm -f "$SSH_DIR/askpass"
+
+          echo "Deploying verified image: $IMAGE_DIGEST"
+
+          ssh -T \
+            -p "$DEPLOY_PORT" \
+            -i "$SSH_DIR/deploy_key" \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o "UserKnownHostsFile=$SSH_DIR/known_hosts" \
+            -o GlobalKnownHostsFile=/dev/null \
+            -o ConnectTimeout=15 \
+            -o ServerAliveInterval=15 \
+            -o ServerAliveCountMax=4 \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
+            "deploy $IMAGE_DIGEST"
+
+          echo "Salon deployment completed successfully"
