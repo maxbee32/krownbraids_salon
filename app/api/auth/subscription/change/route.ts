@@ -45,7 +45,7 @@ async function loadSalonForUser(token: string) {
   );
 
   if (!onboardingRes.ok) {
-    const raw = await onboardingRes.text();
+    // const raw = await onboardingRes.text();
     console.error("[subscription-change] onboarding lookup failed");
     return null;
   }
@@ -60,7 +60,7 @@ async function loadSalonForUser(token: string) {
   );
 
   if (!salonRes.ok) {
-    const raw = await salonRes.text();
+    // const raw = await salonRes.text();
     console.error("[subscription-change] salon lookup failed");
     return null;
   }
@@ -225,15 +225,32 @@ export async function POST(request: NextRequest) {
     }
 
     if (!checkoutRes.ok) {
-      console.error("[subscription-change] checkout failed");
-      return NextResponse.json(
-        {
-          message: checkout.message ?? checkout.error ?? "Could not start checkout",
-          detail: checkoutRaw,
-        },
-        { status: 502 }
-      );
-    }
+  const status = checkoutRes.status;
+
+  console.error("[subscription-change] checkout failed", {
+    status,
+  });
+
+  const messages: Record<number, string> = {
+    400: "Invalid subscription request.",
+    401: "Your session has expired. Please sign in again.",
+    403: "You are not authorized to change this subscription.",
+    404: "The requested subscription plan was not found.",
+    409: "A subscription conflict exists. Please check your current subscription before trying again.",
+    429: "Too many requests. Please try again later.",
+    503: "The subscription service is temporarily unavailable.",
+  };
+
+  return NextResponse.json(
+    {
+      success: false,
+      message:
+        messages[status] ??
+        "Unable to change subscription at this time.",
+    },
+    { status }
+  );
+}
 
     const clientSecret: string | null =
       checkout.clientSecret ?? checkout.client_secret ?? null;
@@ -241,7 +258,6 @@ export async function POST(request: NextRequest) {
       checkout.url ?? checkout.checkoutUrl ?? null;
     const sessionId: string | null = checkout.sessionId ?? checkout.id ?? null;
 
-    ;
 
     if (!clientSecret && !checkoutUrl) {
       console.error("[subscription-change] Stripe session created but no clientSecret or checkoutUrl returned");
@@ -264,7 +280,7 @@ export async function POST(request: NextRequest) {
       planCode: requestedPlan.code,
       billingCycle,
     });
-  } catch (error) {
+  } catch {
     console.error("[subscription-change] error:");
     return NextResponse.json(
       { message: "Internal server error" },
