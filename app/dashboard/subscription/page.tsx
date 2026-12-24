@@ -418,7 +418,7 @@ export default function SubscriptionPage() {
         throw new Error("Not authenticated");
       }
 
-      const res = await fetch("/api/auth/subscription/change", {
+      const res = await (await import("../../lib/requestSalonChange")).requestSalonChange("/api/auth/subscription/change", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -430,6 +430,7 @@ export default function SubscriptionPage() {
           billingCycle: cycle,
         }),
       });
+      if (res === null) return;
 
       const json = await res.json().catch(() => ({}));
 

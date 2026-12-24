@@ -76,7 +76,12 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const requestedPlanId = body.planId;
+    const requestedPlanId = Number(body.planId);
+    if (!Number.isSafeInteger(requestedPlanId) || requestedPlanId < 1 ||
+        (body.billingCycle !== undefined && !["monthly", "yearly"].includes(body.billingCycle)) ||
+        (body.confirmation != null && typeof body.confirmation !== "string")) {
+      return NextResponse.json({message: "Invalid plan selection"}, {status: 400});
+    }
     const billingCycle: "monthly" | "yearly" =
       body.billingCycle === "yearly" ? "yearly" : "monthly";
 
@@ -114,8 +119,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const requestedPlan = await planRes.json();
-    const isRequestingFree = Number(requestedPlan.monthlyPrice) === 0;
+    const requestedPlan = unwrap<{id:number, name:string, code:string, monthlyPrice:number, yearlyPrice:number}>(await planRes.json());
+    if (Number(requestedPlan?.id) !== requestedPlanId) {
+      return NextResponse.json({message: "Plan lookup mismatch"}, {status: 502});
+    }
+    const isRequestingFree = requestedPlan.monthlyPrice != null && requestedPlan.yearlyPrice != null &&
+      Number(requestedPlan.monthlyPrice) === 0 && Number(requestedPlan.yearlyPrice) === 0;
+    if (isRequestingFree && body.confirmation != null) {
+      return NextResponse.json({message: "Plan changed. Refresh and try again."}, {status: 409});
+    }
 
     /* ---------- 2. Load the salon ---------- */
     const salon = await loadSalonForUser(token);
@@ -129,6 +141,31 @@ export async function POST(request: NextRequest) {
         { message: "Salon ID could not be resolved" },
         { status: 500 }
       );
+    }
+
+    if (!isRequestingFree) {
+      const change = await fetch(
+        `${PAYMENT_BACKEND}/api/v1/auth/stripe/subscriptions/salons/change`,
+        {
+          method: "POST", cache: "no-store",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, ...NGrok_HEADERS },
+          body: JSON.stringify({planId: requestedPlanId, billingCycle, confirmation: body.confirmation ?? null}),
+        }
+      );
+      // Only an explicit 204 permits a new checkout.
+      if (change.status !== 204) {
+        const data = await change.json().catch(() => null);
+        if (!change.ok || !data?.state) {
+          const message = change.status === 409 && typeof data?.message === "string"
+            ? data.message : "Unable to verify the plan change. Refresh before retrying.";
+          return NextResponse.json({success: false, message}, {status: change.ok ? 502 : change.status});
+        }
+        return NextResponse.json({...data, planId: requestedPlanId, billingCycle},
+          {headers: {"Cache-Control": "no-store"}});
+      }
+      if (body.confirmation != null) {
+        return NextResponse.json({message:"Subscription changed. Refresh first."}, {status:409});
+      }
     }
 
     /* ---------- 3. Free-plan eligibility (only when requesting free) ---------- */
