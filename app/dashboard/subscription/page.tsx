@@ -5,7 +5,7 @@ import { PlanChange, ScheduledPlan } from "./PlanChange";
 import { requestSalonChange, type Change } from "../../lib/requestSalonChange";
 import { useHydrated } from "@/lib/useHydrated";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import {
   CreditCardIcon,
   CheckCircleIcon,
@@ -87,10 +87,11 @@ interface Invoice {
   id: string;
   date: string;
   amount: number;
-  status: "PAID" | "PENDING" | "FAILED";
-  invoiceUrl?: string;
-  periodStart: string;
-  periodEnd: string;
+  status: "PAID" | "OPEN" | "VOID" | "UNCOLLECTIBLE";
+  invoiceUrl?: string | null;
+  number?: string | null;
+  periodStart: string | null;
+  periodEnd: string | null;
 }
 
 interface RawSalon {
@@ -209,7 +210,6 @@ export default function SubscriptionPage() {
   const [subscription, setSubscription] = useState<Subscription | null>(null);
   const [plans, setPlans] = useState<Plan[]>([]);
   const [usage, setUsage] = useState<Usage | null>(null);
-  const [invoices, setInvoices] = useState<Invoice[]>([]);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -348,21 +348,6 @@ export default function SubscriptionPage() {
         console.warn("Failed to load subscription usage:", err);
       }
 
-      try {
-        const invoicesRes = await fetch(
-          "/api/auth/subscription/invoices",
-          { cache: "no-store" }
-        );
-
-        if (invoicesRes.ok) {
-          const json = await invoicesRes.json();
-          const raw = Array.isArray(json) ? json : json.data || [];
-
-          setInvoices(raw);
-        }
-      } catch (err) {
-        console.warn("Failed to load invoices:", err);
-      }
     } catch (err) {
       console.error("Error loading subscription:", err);
 
@@ -1011,65 +996,7 @@ export default function SubscriptionPage() {
       {/* Billing history                                               */}
       {/* ------------------------------------------------------------ */}
 
-      <section className="rounded-2xl border border-[#e9dfd4] bg-white shadow-[0_5px_25px_rgba(77,57,38,0.035)] overflow-hidden">
-        <div className="p-5 sm:p-6">
-          <SectionHeader
-            icon={<DocumentTextIcon className="w-5 h-5" />}
-            title="Billing history"
-            subtitle="Review previous payments and download available invoices."
-          />
-        </div>
-
-        {invoices.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[650px]">
-              <thead>
-                <tr className="bg-[#faf7f3] border-y border-[#eee5dc]">
-                  <th className="text-left text-[10px] uppercase tracking-[0.12em] font-bold text-[#9a8b7d] px-6 py-3">
-                    Invoice date
-                  </th>
-                  <th className="text-left text-[10px] uppercase tracking-[0.12em] font-bold text-[#9a8b7d] px-6 py-3">
-                    Billing period
-                  </th>
-                  <th className="text-right text-[10px] uppercase tracking-[0.12em] font-bold text-[#9a8b7d] px-6 py-3">
-                    Amount
-                  </th>
-                  <th className="text-right text-[10px] uppercase tracking-[0.12em] font-bold text-[#9a8b7d] px-6 py-3">
-                    Status
-                  </th>
-                  <th className="text-right text-[10px] uppercase tracking-[0.12em] font-bold text-[#9a8b7d] px-6 py-3">
-                    Invoice
-                  </th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {invoices.map((invoice) => (
-                  <InvoiceRow
-                    key={invoice.id}
-                    invoice={invoice}
-                  />
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="border-t border-[#f0e9e1] px-5 py-12 text-center">
-            <div className="w-12 h-12 mx-auto rounded-xl bg-[#f8f3ed] flex items-center justify-center mb-3">
-              <ReceiptPercentIcon className="w-6 h-6 text-[#ad987f]" />
-            </div>
-
-            <p className="text-sm font-semibold text-[#59483a]">
-              No invoices yet
-            </p>
-
-            <p className="text-xs text-[#a09284] mt-1">
-              Your payment history will appear here once you have
-              completed a subscription payment.
-            </p>
-          </div>
-        )}
-      </section>
+      <SalonBillingHistory />
 
       {/* ------------------------------------------------------------ */}
       {/* Modals                                                        */}
@@ -1577,6 +1504,143 @@ function PlanCard({
 /* Invoice row                                                         */
 /* ------------------------------------------------------------------ */
 
+function SalonBillingHistory() {
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [next, setNext] = useState<string | null>(null);
+  const [busy, setBusy] = useState(true);
+  const [problem, setProblem] = useState("");
+  const pending = useRef<AbortController | null>(null);
+
+  const load = useCallback(async (cursor: string | null) => {
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    setBusy(true);
+    setProblem("");
+    try {
+      const token = localStorage.getItem("adminToken");
+      if (!token) {
+        setProblem("Sign in again to see your invoices.");
+        return;
+      }
+      const suffix = cursor ? "?cursor=" + encodeURIComponent(cursor) : "";
+      const response = await fetch("/api/auth/subscription/invoices" + suffix, {
+        headers: { Authorization: "Bearer " + token },
+        cache: "no-store", signal: controller.signal,
+      });
+      if (response.status === 401 || response.status === 403) {
+        setInvoices([]);
+        setNext(null);
+        setProblem("Sign in as the salon owner to view billing history.");
+        return;
+      }
+      if (!response.ok) throw new Error();
+      const result: { data: Invoice[]; nextCursor: string | null } = await response.json();
+      if (controller.signal.aborted) return;
+      if (!Array.isArray(result.data)) throw new Error();
+      setInvoices(previous => {
+        const rows = new Map<string, Invoice>();
+        if (cursor) previous.forEach(row => rows.set(row.id, row));
+        result.data.forEach(row => rows.set(row.id, row));
+        return Array.from(rows.values()).sort((a,b) => Date.parse(b.date) - Date.parse(a.date));
+      });
+      setNext(result.nextCursor ?? null);
+    } catch {
+      if (!controller.signal.aborted) setProblem("We couldn’t load your invoices. Please try again.");
+    } finally {
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => void load(null), 0);
+    const clear = () => {
+      window.clearTimeout(timer);
+      pending.current?.abort();
+      setInvoices([]);
+      setNext(null);
+      setBusy(false);
+      setProblem("Sign in again to see your invoices.");
+    };
+    window.addEventListener("session-expiring", clear);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("session-expiring", clear);
+      pending.current?.abort();
+    };
+  }, [load]);
+
+  return (
+      <section className="rounded-2xl border border-[#e9dfd4] bg-white shadow-[0_5px_25px_rgba(77,57,38,0.035)] overflow-hidden">
+        <div className="p-5 sm:p-6">
+          <SectionHeader
+            icon={<DocumentTextIcon className="w-5 h-5" />}
+            title="Billing history"
+            subtitle="Review previous payments and download available invoices."
+          />
+        </div>
+
+        {invoices.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[650px]">
+              <thead>
+                <tr className="bg-[#faf7f3] border-y border-[#eee5dc]">
+                  <th className="text-left text-[10px] uppercase tracking-[0.12em] font-bold text-[#9a8b7d] px-6 py-3">
+                    Invoice date
+                  </th>
+                  <th className="text-left text-[10px] uppercase tracking-[0.12em] font-bold text-[#9a8b7d] px-6 py-3">
+                    Billing period
+                  </th>
+                  <th className="text-right text-[10px] uppercase tracking-[0.12em] font-bold text-[#9a8b7d] px-6 py-3">
+                    Amount
+                  </th>
+                  <th className="text-right text-[10px] uppercase tracking-[0.12em] font-bold text-[#9a8b7d] px-6 py-3">
+                    Status
+                  </th>
+                  <th className="text-right text-[10px] uppercase tracking-[0.12em] font-bold text-[#9a8b7d] px-6 py-3">
+                    Invoice
+                  </th>
+                </tr>
+              </thead>
+
+              <tbody>
+                {invoices.map((invoice) => (
+                  <InvoiceRow
+                    key={invoice.id}
+                    invoice={invoice}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : busy || problem || next ? null : (
+          <div className="border-t border-[#f0e9e1] px-5 py-12 text-center">
+            <div className="w-12 h-12 mx-auto rounded-xl bg-[#f8f3ed] flex items-center justify-center mb-3">
+              <ReceiptPercentIcon className="w-6 h-6 text-[#ad987f]" />
+            </div>
+
+            <p className="text-sm font-semibold text-[#59483a]">
+              No invoices yet
+            </p>
+
+            <p className="text-xs text-[#a09284] mt-1">
+              Your payment history will appear here once you have
+              completed a subscription payment.
+            </p>
+          </div>
+        )}
+        {(problem || busy || next) && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#eee5dc] px-6 py-4 text-sm text-[#695747]" role="status">
+            <span>{busy ? "Loading invoices…" : problem || "More billing history available"}</span>
+            {!busy && <button type="button" className="rounded-xl border border-[#e9dfd4] px-4 py-2 font-semibold hover:bg-[#faf6f1]" onClick={() => void load(next)}>
+              {problem ? "Retry" : "Load more"}
+            </button>}
+          </div>
+        )}
+      </section>
+  );
+}
+
 function InvoiceRow({ invoice }: { invoice: Invoice }) {
   const statusMap: Record<
     string,
@@ -1586,26 +1650,33 @@ function InvoiceRow({ invoice }: { invoice: Invoice }) {
       label: "Paid",
       styles: "bg-[#eff5ed] border-[#dce9d7] text-[#668260]",
     },
-    PENDING: {
-      label: "Pending",
+    VOID: {
+      label: "Void",
+      styles: "bg-stone-50 border-stone-200 text-stone-600",
+    },
+    OPEN: {
+      label: "Open",
       styles: "bg-[#fff7e9] border-[#f0e2c4] text-[#a67b3d]",
     },
-    FAILED: {
-      label: "Failed",
+    UNCOLLECTIBLE: {
+      label: "Uncollectible",
       styles: "bg-[#fff1ef] border-[#f0d7d2] text-[#b45e52]",
     },
   };
 
-  const meta = statusMap[invoice.status] || statusMap.PENDING;
+  const meta = statusMap[invoice.status] || statusMap.OPEN;
 
   return (
     <tr className="border-b border-[#f1ebe4] last:border-b-0 hover:bg-[#fcfaf7] transition-colors">
       <td className="px-6 py-4 text-sm font-medium text-[#55463a] whitespace-nowrap">
         {formatDate(invoice.date)}
+        {invoice.number && <span className="block text-xs text-[#95877a]">{invoice.number}</span>}
       </td>
 
       <td className="px-6 py-4 text-xs text-[#95877a] whitespace-nowrap">
-        {formatDate(invoice.periodStart)} – {formatDate(invoice.periodEnd)}
+        {invoice.periodStart && invoice.periodEnd
+          ? [formatDate(invoice.periodStart), formatDate(invoice.periodEnd)].join(" – ")
+          : "—"}
       </td>
 
       <td className="px-6 py-4 text-right text-sm font-bold text-[#44362c] whitespace-nowrap">
