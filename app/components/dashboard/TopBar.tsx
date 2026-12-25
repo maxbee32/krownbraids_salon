@@ -8,6 +8,7 @@ import {
 } from "@heroicons/react/24/outline";
 
 import { useRouter } from "next/navigation";
+import { BookingAlerts } from "./BookingAlerts";
 import { NotificationBell } from "./NotificationBell";
 
 interface TopBarProps {
@@ -92,6 +93,7 @@ export function TopBar({
             </div>
           )}
 
+          <BookingAlerts />
           {/* Notification bell */}
 
           <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-transparent transition-colors hover:border-[#E6DDCA] hover:bg-[#F7F1E6]">

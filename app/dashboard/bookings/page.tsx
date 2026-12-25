@@ -56,6 +56,7 @@ interface Booking {
   amount: number;
   status: BookingStatus;
   notes?: string;
+  originalStatus?: string;
   paymentStatus?: string | null;
   referenceImages?: string[] | null;
 }
@@ -318,6 +319,7 @@ export default function BookingsPage() {
         time: (booking.appointmentTime ?? "").slice(0, 5),
         duration: booking.durationMinutes ?? 0,
         amount: Number(booking.servicePrice ?? 0),
+        originalStatus: booking.status,
         status: mapBackendStatus(booking.status),
         notes: booking.notes ?? "",
         paymentStatus: booking.paymentStatus ?? null,
@@ -325,6 +327,14 @@ export default function BookingsPage() {
       }));
 
       setBookings(mapped);
+      const url = new URL(window.location.href);
+      const target = url.searchParams.get("booking");
+      if (target) {
+        const match = mapped.find(item => item.id === target);
+        if (match) setSelectedBooking(match);
+        url.searchParams.delete("booking");
+        window.history.replaceState(window.history.state, "", url.toString());
+      }
     } catch (err) {
       console.error("Error fetching bookings:", err);
 
@@ -338,7 +348,12 @@ export default function BookingsPage() {
 
   useEffect(() => {
     const pending = window.setTimeout(fetchBookings, 0);
-    return () => window.clearTimeout(pending);
+    const refresh = () => { void fetchBookings(); };
+    window.addEventListener("kb:booking-refresh", refresh);
+    return () => {
+      window.removeEventListener("kb:booking-refresh", refresh);
+      window.clearTimeout(pending);
+    };
   }, [fetchBookings]);
 
   useEffect(() => {
@@ -436,7 +451,18 @@ export default function BookingsPage() {
   /* Update booking status                                                  */
   /* ---------------------------------------------------------------------- */
 
-  const handleStatusChange = async (
+  const [decision, setDecision] = useState<{ booking: Booking; next: BookingStatus } | null>(null);
+  const handleStatusChange = async (bookingId: string, next: BookingStatus) => {
+    const booking = bookings.find(item => item.id === bookingId);
+    if (!booking) return;
+    if (next === "cancelled" || next === "pending") {
+      setDecision({ booking, next });
+      return;
+    }
+    await applyStatus(bookingId, next);
+  };
+
+  const applyStatus = async (
     bookingId: string,
     newStatus: BookingStatus
   ) => {
@@ -463,18 +489,21 @@ export default function BookingsPage() {
       if (!response.ok) {
         const responseError = await response.json().catch(() => ({}));
 
-        throw new Error(responseError.error ?? "Failed to update");
+        throw new Error(responseError.error ?? responseError.message ?? "Failed to update");
       }
 
       setBookings((previous) =>
         previous.map((booking) =>
           booking.id === bookingId
-            ? { ...booking, status: newStatus }
+            ? { ...booking, status: newStatus, originalStatus: toBackendStatus(newStatus) }
             : booking
         )
       );
 
-      setSuccessMessage(`Booking marked as ${newStatus}.`);
+      setError(null);
+      setActiveTab("all");
+      setSuccessMessage(newStatus === "pending" ? "Booking restored to pending. Review it before confirming." : "Booking marked as " + newStatus + ".");
+      window.dispatchEvent(new Event("kb:status-changed"));
 
       window.setTimeout(() => {
         setSuccessMessage(null);
@@ -872,6 +901,26 @@ export default function BookingsPage() {
         )}
       </div>
 
+      {decision && (
+        <dialog ref={node => { if (node && !node.open) node.showModal(); }}
+          aria-labelledby="booking-decision" onCancel={() => setDecision(null)}
+          className="fixed inset-0 m-auto w-[92vw] max-w-sm rounded-2xl bg-white p-6 text-[#372719] shadow-xl backdrop:bg-black/40">
+          <h2 id="booking-decision" className="text-lg font-bold">
+            {decision.next === "cancelled" ? "Cancel" : "Restore"} booking #{decision.booking.id}?
+          </h2>
+          <p className="mt-3 text-sm">{decision.booking.serviceName} · {decision.booking.date} at {decision.booking.time}</p>
+          <p className="my-4 text-sm">{decision.next === "cancelled"
+            ? "This releases the time slot. Cancelling here does not issue a refund."
+            : "Check that the customer still wants this appointment and no refund is pending. This returns it to Pending without collecting payment."}</p>
+          <div className="flex justify-end gap-3">
+            <button type="button" onClick={() => setDecision(null)}>Go back</button>
+            <button type="button" className="rounded-xl bg-[#472F20] px-4 py-2 text-white"
+              onClick={() => { setDecision(null); void applyStatus(decision.booking.id, decision.next); }}>
+              {decision.next === "cancelled" ? "Cancel booking" : "Restore to pending"}
+            </button>
+          </div>
+        </dialog>
+      )}
       {/* Booking details */}
 
       {selectedBooking && (
@@ -1089,13 +1138,12 @@ function BookingRow({
             />
           )}
 
-          {(booking.status === "completed" ||
-            booking.status === "no-show") && (
+          {booking.originalStatus === "CANCELLED" && (
             <ActionButton
-              onClick={() => onStatusChange(booking.id, "confirmed")}
+              onClick={() => onStatusChange(booking.id, "pending")}
               variant="neutral"
               icon={ArrowPathIcon}
-              label="Reopen"
+              label="Restore"
             />
           )}
 
@@ -1619,18 +1667,17 @@ function BookingDetailsModal({
             </>
           )}
 
-          {(booking.status === "completed" ||
-            booking.status === "no-show") && (
+          {booking.originalStatus === "CANCELLED" && (
             <button
               type="button"
               onClick={() => {
-                onStatusChange(booking.id, "confirmed");
+                onStatusChange(booking.id, "pending");
                 onClose();
               }}
               className={`${secondaryButtonClass} flex-1`}
             >
               <ArrowPathIcon className="h-4 w-4" />
-              Reopen booking
+              Restore booking
             </button>
           )}
         </div>

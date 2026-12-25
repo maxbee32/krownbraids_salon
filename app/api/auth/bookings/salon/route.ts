@@ -12,7 +12,7 @@ export async function GET(req: NextRequest) {
     }
 
     const upstream = await fetch(
-      `${BACKEND_URL}/api/v1/auth/bookings/salon/me`,
+      `${BACKEND_URL}/api/v1/auth/bookings/salon/me${req.nextUrl.searchParams.get("alerts") === "1" ? "?alerts=1" : ""}`,
       {
         headers: {
           'ngrok-skip-browser-warning': 'true',
