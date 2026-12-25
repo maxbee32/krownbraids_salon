@@ -314,9 +314,8 @@ export default function ServicesPage() {
 
     if (url.startsWith("/api/uploads/")) return url;
 
-    if (url.startsWith("/") && !url.startsWith("//")) {
-      return `/api/uploads/salon${url}`;
-    }
+    // Preserve the exact URL of a signed S3 object.
+    if (/^https?:/i.test(url) && /[?&](?:X-Amz-Signature|Signature)=/i.test(url)) return url;
 
     const salonMatch = url.match(
       /\/api\/v1\/auth\/business\/salons\/images\/(.+)$/
@@ -338,6 +337,10 @@ export default function ServicesPage() {
 
     if (uploadsMatch) {
       return `/api/uploads/salon/${uploadsMatch[1]}`;
+    }
+
+    if (url.startsWith("/") && !url.startsWith("//")) {
+      return `/api/uploads/salon${url}`;
     }
 
     if (
@@ -1455,6 +1458,107 @@ function EmptyState({
 /* Service card                                                               */
 /* -------------------------------------------------------------------------- */
 
+function ServiceGallery({ images, name }: { images: string[]; name: string }) {
+  const [selected, setSelected] = useState(0);
+  const [failed, setFailed] = useState<string[]>([]);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const touch = useRef<{ x: number; y: number } | null>(null);
+  const count = images.length;
+  const index = Math.min(selected, count - 1);
+  const current = images[index];
+  const move = (step: number) => setSelected((i) =>
+    (Math.min(i, count - 1) + step + count) % count
+  );
+
+  const frame = (large: boolean) => (
+    <div
+      className={large ? "relative h-[72dvh] w-full touch-pan-y bg-[#201B16]" : "relative h-40 w-full touch-pan-y"}
+      onTouchStart={event => {
+        const start = event.touches[0];
+        touch.current = event.touches.length === 1 ? {x: start.clientX, y: start.clientY} : null;
+      }}
+      onTouchCancel={() => { touch.current = null; }}
+      onTouchEnd={event => {
+        const start = touch.current;
+        touch.current = null;
+        if (!start || event.changedTouches.length !== 1 || count < 2) return;
+        const end = event.changedTouches[0];
+        const dx = end.clientX - start.x;
+        if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(end.clientY - start.y) * 1.4) {
+          if (event.cancelable) event.preventDefault();
+          move(dx < 0 ? 1 : -1);
+        }
+      }}
+    >
+      {failed.includes(current) ? (
+        <div className="flex h-full flex-col items-center justify-center gap-2 bg-[#F7F2EA] text-xs text-[#594B3A]">
+          <span>Photo {index + 1} unavailable</span>
+          <button type="button" className="font-semibold underline"
+            onClick={() => setFailed(list => list.filter(url => url !== current))}>
+            Retry
+          </button>
+        </div>
+      ) : (
+        <img key={current} src={current} draggable={false}
+          alt={name + " photo " + (index + 1)}
+          className={large ? "h-full w-full object-contain" : "h-full w-full object-cover"}
+          onError={() => setFailed(list => list.includes(current) ? list : [...list, current])}
+        />
+      )}
+      {!large && !failed.includes(current) && (
+        <button type="button" className="absolute inset-0 cursor-zoom-in focus-visible:ring-2 focus-visible:ring-inset"
+          aria-label={"Enlarge photo of " + name} onClick={() => dialog.current?.showModal()} />
+      )}
+      <span aria-live="polite" className="pointer-events-none absolute left-3 top-3 rounded-lg bg-[#302719]/80 px-2.5 py-1 text-xs font-semibold text-white">
+        {index + 1} / {count}
+      </span>
+      {count > 1 && ([-1, 1] as const).map(step => (
+        <button key={step} type="button" aria-label={step < 0 ? "Previous photo" : "Next photo"}
+          onClick={() => move(step)}
+          className={`absolute top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/95 text-[#493D35] shadow-md hover:bg-white ${step < 0 ? "left-2" : "right-2"}`}>
+          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <path d={step < 0 ? "M13 4 L7 10 L13 16" : "M7 4 L13 10 L7 16"} />
+          </svg>
+        </button>
+      ))}
+    </div>
+  );
+
+  return (
+    <div role="group" aria-label={name + " photos"}
+      onKeyDown={event => {
+        if (count < 2 || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
+        event.preventDefault();
+        move(event.key === "ArrowLeft" ? -1 : 1);
+      }}>
+      {frame(false)}
+      {count > 1 && (
+        <div className="flex gap-1.5 overflow-x-auto bg-white/75 p-2">
+          {images.map((src, i) => (
+            <button key={i} type="button" aria-label={"View photo " + (i + 1)}
+              aria-pressed={index === i} onClick={() => setSelected(i)}
+              className={`h-11 min-w-0 flex-1 overflow-hidden rounded-lg border-2 text-xs ${index === i ? "border-[#9A6426]" : "border-transparent opacity-80 hover:opacity-100"}`}>
+              {failed.includes(src) ? i + 1 : (
+                <img src={src} alt="" loading="lazy" className="h-full w-full object-cover"
+                  onError={() => setFailed(list => list.includes(src) ? list : [...list, src])} />
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+      <dialog ref={dialog} aria-label={name + " full-size photos"}
+        className="fixed inset-0 m-auto w-[94vw] max-w-4xl overflow-hidden rounded-2xl bg-[#201B16] p-0 text-white backdrop:bg-black/75">
+        <div className="flex items-center justify-between gap-3 px-4 py-2">
+          <span className="truncate text-sm font-semibold">{name}</span>
+          <button type="button" aria-label="Close gallery" className="rounded-lg p-2 hover:bg-white/15"
+            onClick={() => dialog.current?.close()}><XMarkIcon className="h-5 w-5" /></button>
+        </div>
+        {frame(true)}
+      </dialog>
+    </div>
+  );
+}
+
 function ServiceCard({
   service,
   theme,
@@ -1480,9 +1584,7 @@ function ServiceCard({
   formatDuration: (minutes: number) => string;
   formatDate: (date: string) => string;
 }) {
-  const [imageIndex, setImageIndex] = useState(0);
-
-  const images = service.serviceImages || [];
+  const images = (service.serviceImages || []).filter(url => typeof url === "string" && url.trim().length > 0);
 
   const hasImages = images.length > 0;
 
@@ -1562,42 +1664,12 @@ function ServiceCard({
       {/* Image */}
 
       <div
-        className={`relative mx-5 mt-4 h-40 overflow-hidden rounded-xl border ${theme.panelBorder} ${theme.panel}`}
+        className={`relative mx-5 mt-4 overflow-hidden rounded-xl border ${theme.panelBorder} ${theme.panel}`}
       >
         {hasImages ? (
-          <>
-            <img
-              src={images[imageIndex]}
-              alt={service.name}
-              className="h-full w-full object-cover"
-              onError={(event) => {
-                event.currentTarget.style.display = "none";
-              }}
-            />
-
-            {images.length > 1 && (
-              <div className="absolute bottom-3 left-0 right-0 flex justify-center gap-1.5">
-                {images.slice(0, 5).map((_, index) => (
-                  <button
-                    key={index}
-                    onClick={() => setImageIndex(index)}
-                    aria-label={`View image ${index + 1}`}
-                    className={`h-1.5 rounded-full transition-all ${
-                      imageIndex === index
-                        ? "w-5 bg-white"
-                        : "w-1.5 bg-white/60"
-                    }`}
-                  />
-                ))}
-              </div>
-            )}
-
-            <span className="absolute right-3 top-3 rounded-lg bg-[#302719]/70 px-2.5 py-1 text-[10px] font-semibold text-white">
-              {images.length} image{images.length !== 1 ? "s" : ""}
-            </span>
-          </>
+          <ServiceGallery key={JSON.stringify(images)} name={service.name} images={images} />
         ) : (
-          <div className="flex h-full flex-col items-center justify-center gap-2">
+          <div className="flex h-40 w-full flex-col items-center justify-center gap-2">
             <div
               className={`flex h-11 w-11 items-center justify-center rounded-xl border ${theme.panelBorder} bg-white/80`}
             >
