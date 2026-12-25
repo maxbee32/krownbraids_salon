@@ -1,6 +1,8 @@
 
 "use client";
 
+import { PlanChange, ScheduledPlan } from "./PlanChange";
+import { requestSalonChange, type Change } from "../../lib/requestSalonChange";
 import { useHydrated } from "@/lib/useHydrated";
 
 import { useState, useEffect, useCallback } from "react";
@@ -147,14 +149,7 @@ const daysUntil = (iso: string | null | undefined) => {
   );
 };
 
-const planNameFromId = (id: number) =>
-  id === 1
-    ? "Starter"
-    : id === 2
-    ? "Professional"
-    : id === 3
-    ? "Business"
-    : "Starter";
+const planNameFromId = (id: number) => "Plan #" + id;
 
 const pickSubStart = (salon: RawSalon): string | null =>
   salon.subscriptionStartDate ?? salon.SubscriptionStartDate ?? null;
@@ -226,6 +221,8 @@ export default function SubscriptionPage() {
   const [billingCycle, setBillingCycle] =
     useState<BillingCycle>("monthly");
 
+  const [paidFlow, setPaidFlow] = useState<{change: Change; headers: Headers} | null>(null);
+  const [savingChange, setSavingChange] = useState(false);
   const [checkout, setCheckout] = useState<CheckoutState | null>(null);
 
   /* ---------- Load subscription data ---------- */
@@ -391,6 +388,8 @@ export default function SubscriptionPage() {
       setShowCancelModal(false);
       setShowUpgradeModal(null);
       setCheckout(null);
+      setPaidFlow(null);
+      setSavingChange(false);
       setActionLoading(null);
       setError(null);
     };
@@ -418,7 +417,7 @@ export default function SubscriptionPage() {
         throw new Error("Not authenticated");
       }
 
-      const res = await (await import("../../lib/requestSalonChange")).requestSalonChange("/api/auth/subscription/change", {
+      const res = await requestSalonChange("/api/auth/subscription/change", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -429,18 +428,23 @@ export default function SubscriptionPage() {
           planId: plan.id,
           billingCycle: cycle,
         }),
+      }, (change, headers) => {
+        setShowUpgradeModal(null);
+        setPaidFlow({ change, headers });
       });
       if (res === null) return;
 
       const json = await res.json().catch(() => ({}));
 
       if (!res.ok) {
+        setShowUpgradeModal(null);
         setError(json.message || "Failed to change plan.");
         return;
       }
 
       if (json.requiresPayment) {
         if (!json.clientSecret) {
+          setShowUpgradeModal(null);
           setError(
             "Checkout could not be started. Please try again."
           );
@@ -463,6 +467,7 @@ export default function SubscriptionPage() {
       setShowUpgradeModal(null);
       notifyPlanChanged();
     } catch (err) {
+      setShowUpgradeModal(null);
       setError(
         err instanceof Error
           ? err.message
@@ -699,6 +704,10 @@ export default function SubscriptionPage() {
       {/* Error message                                                */}
       {/* ------------------------------------------------------------ */}
 
+      {subscription && currentPlan && currentPlan.monthlyPrice > 0 && (
+        <ScheduledPlan planName={id => plans.find(p => Number(p.id) === Number(id))?.name} />
+      )}
+
       {error && (
         <div className="mb-6 flex items-start gap-3 rounded-2xl border border-[#efd8c6] bg-[#fff8f1] p-4">
           <ExclamationTriangleIcon className="w-5 h-5 text-[#b87942] flex-shrink-0 mt-0.5" />
@@ -769,7 +778,7 @@ export default function SubscriptionPage() {
 
                 <div className="flex items-baseline gap-1 lg:justify-end">
                   <span className="text-3xl font-bold tracking-tight text-[#382d25]">
-                    {subscription.amount === 0
+                    {!currentPlan ? "Unavailable" : subscription.amount === 0
                       ? "Free"
                       : formatCurrency(subscription.amount)}
                   </span>
@@ -781,7 +790,7 @@ export default function SubscriptionPage() {
                   )}
                 </div>
 
-                {subscription.amount === 0 && (
+                {currentPlan && subscription.amount === 0 && (
                   <p className="text-xs text-[#988a7c] mt-1">
                     No payment required
                   </p>
@@ -1066,7 +1075,24 @@ export default function SubscriptionPage() {
       {/* Modals                                                        */}
       {/* ------------------------------------------------------------ */}
 
-      {showUpgradeModal && !checkout && (
+      {paidFlow && (
+        <ModalShell closeDisabled={savingChange} onClose={() => {
+          setPaidFlow(null);
+          if (!("confirmation" in paidFlow.change)) void loadAll();
+        }}>
+          <PlanChange change={paidFlow.change} headers={paidFlow.headers}
+            stripePromise={stripePromise}
+            onBusy={setSavingChange}
+            close={() => setPaidFlow(null)}
+            update={change => {
+              setPaidFlow({change, headers:paidFlow.headers});
+              if (change.state === "APPLIED") notifyPlanChanged();
+            }}
+          />
+        </ModalShell>
+      )}
+
+      {showUpgradeModal && !checkout && !paidFlow && (
         <ChangePlanModal
           plan={showUpgradeModal}
           currentPlan={currentPlan}
@@ -1935,7 +1961,9 @@ function ChangePlanModal({
           <p className="text-xs leading-relaxed text-[#847466]">
             {isFree
               ? "Your free trial will activate immediately. No card is required."
-              : "You'll continue to Stripe's secure payment form to complete your plan change."}
+              : currentPlan && currentPlan.monthlyPrice > 0
+                ? "Review the amount due before upgrading. Downgrades take effect at renewal."
+                : "Enter your card details securely with Stripe on the next screen."}
           </p>
         </div>
       </div>
@@ -1964,7 +1992,8 @@ function ChangePlanModal({
           ) : (
             <>
               <SparklesIcon className="w-4 h-4" />
-              {isFree ? "Start free trial" : "Continue to payment"}
+              {isFree ? "Start free trial" : currentPlan && currentPlan.monthlyPrice > 0
+                ? "Review plan change" : "Continue to payment"}
             </>
           )}
         </button>

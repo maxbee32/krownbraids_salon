@@ -76,6 +76,15 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ message: "Missing plan selection." }, { status: 400 });
+    }
+    const card = body.setupIntentId;
+    if ((card != null || body.useCardForRenewals != null) &&
+        (typeof card !== "string" || !/^seti_[A-Za-z0-9]+$/.test(card) ||
+         body.useCardForRenewals !== true || !body.confirmation)) {
+      return NextResponse.json({ message: "Confirm card use for this subscription." }, { status: 400 });
+    }
     const requestedPlanId = Number(body.planId);
     if (!Number.isSafeInteger(requestedPlanId) || requestedPlanId < 1 ||
         (body.billingCycle !== undefined && !["monthly", "yearly"].includes(body.billingCycle)) ||
@@ -149,7 +158,8 @@ export async function POST(request: NextRequest) {
         {
           method: "POST", cache: "no-store",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, ...NGrok_HEADERS },
-          body: JSON.stringify({planId: requestedPlanId, billingCycle, confirmation: body.confirmation ?? null}),
+          body: JSON.stringify({planId: requestedPlanId, billingCycle, confirmation: body.confirmation ?? null,
+            ...(card ? {setupIntentId: card, useCardForRenewals: true} : {})}),
         }
       );
       // Only an explicit 204 permits a new checkout.
@@ -159,6 +169,9 @@ export async function POST(request: NextRequest) {
           const message = change.status === 409 && typeof data?.message === "string"
             ? data.message : "Unable to verify the plan change. Refresh before retrying.";
           return NextResponse.json({success: false, message}, {status: change.ok ? 502 : change.status});
+        }
+        if (data.state === "QUOTE" && data.kind !== "RENEWAL") {
+          return NextResponse.json({ message: "Card entry is unavailable. No upgrade was submitted." }, {status: 409});
         }
         return NextResponse.json({...data, planId: requestedPlanId, billingCycle},
           {headers: {"Cache-Control": "no-store"}});
@@ -325,3 +338,36 @@ export async function POST(request: NextRequest) {
     );
   }
 }
+
+async function scheduledChange(request: NextRequest, cancel: boolean) {
+  const auth = request.headers.get("authorization");
+  if (!auth || !/^Bearer [^\s]+$/i.test(auth)) {
+    return NextResponse.json({message:"Please sign in again."}, {status:401});
+  }
+  const id = request.nextUrl.searchParams.get("changeId");
+  if (cancel && (!id || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id))) {
+    return NextResponse.json({message:"Invalid scheduled change."}, {status:400});
+  }
+  const suffix = cancel ? id + "/cancel" : "scheduled";
+  try {
+    const response = await fetch(
+      `${PAYMENT_BACKEND}/api/v1/auth/stripe/subscriptions/salons/change/${suffix}`, {
+        method: cancel ? "POST" : "GET", cache:"no-store", redirect:"error",
+        headers:{Authorization: auth, ...NGrok_HEADERS}
+      });
+    const headers = {"Cache-Control":"private, no-store"};
+    if (!cancel && response.status === 204) return new Response(null,{status:204,headers});
+    const data = await response.json().catch(() => null);
+    if (!response.ok || data?.state !== (cancel ? "CANCELLED" : "SCHEDULED") ||
+        (cancel && data.changeId !== id)) {
+      return NextResponse.json({message:"Refresh to check your scheduled plan change."},
+        {status:response.ok ? 502 : response.status,headers});
+    }
+    return NextResponse.json(data,{headers});
+  } catch {
+    return NextResponse.json({message:"Could not verify your scheduled change."},{status:502});
+  }
+}
+
+export function GET(request: NextRequest) { return scheduledChange(request, false); }
+export function DELETE(request: NextRequest) { return scheduledChange(request, true); }
