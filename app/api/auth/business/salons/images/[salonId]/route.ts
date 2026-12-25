@@ -17,16 +17,21 @@ export async function POST(
     }
 
     const formData = await request.formData();
+    const kind = formData.get("kind");
+    if (!/^[1-9]\d*$/.test(salonId) || (kind !== null && kind !== "logo" && kind !== "cover" && kind !== "profile")) {
+      return NextResponse.json({message:"Invalid salon or image type."},{status:400});
+    }
     const file = formData.get("file") as File | null;
 
-    if (!file) {
+    if (!file || typeof file === "string" || !file.size) {
       return NextResponse.json({ message: "No file provided" }, { status: 400 });
     }
 
     const backendFormData = new FormData();
     backendFormData.append("file", file);
 
-    const url = `${BACKEND_URL}/api/v1/auth/business/salons/images/${salonId}`;
+    const suffix = kind ? "?kind=" + kind : "";
+    const url = `${BACKEND_URL}/api/v1/auth/business/salons/images/${salonId}${suffix}`;
     ;
 
     const backendResponse = await fetch(url, {
@@ -48,9 +53,17 @@ export async function POST(
       );
     }
 
-    // Backend returns the URL as plain text
+    if (kind) {
+      const result = rawText.trim().startsWith("{") ? JSON.parse(rawText) : null;
+      if (result?.saved !== true || result?.kind !== kind ||
+          typeof result.url !== "string" || !result.url.startsWith("https://")) {
+        return NextResponse.json({ message: "Image save was not confirmed. Refresh your salon." },{status:502});
+      }
+      return NextResponse.json({url:result.url, saved:true, kind},
+        {status:201, headers:{"Cache-Control":"private, no-store"}});
+    }
     return NextResponse.json({ url: rawText.trim() });
-  } catch (error) {
+  } catch {
     console.error("[salon-upload] error:");
     return NextResponse.json({ message: "Upload failed" }, { status: 500 });
   }

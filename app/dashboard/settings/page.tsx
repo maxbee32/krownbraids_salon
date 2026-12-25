@@ -403,6 +403,7 @@ export default function SettingsPage() {
     file: File,
     kind: "logo" | "cover"
   ) => {
+    if (saving || uploadingImage) return;
     const salonId = salon?.id;
 
     if (!salonId) {
@@ -430,6 +431,7 @@ export default function SettingsPage() {
 
       const formData = new FormData();
       formData.append("file", file);
+      formData.append("kind", kind);
 
       const response = await fetch(
         `/api/auth/business/salons/images/${salonId}`,
@@ -453,27 +455,18 @@ export default function SettingsPage() {
       }
 
       const data = await response.json();
-      const uploadedUrl = data.url as string;
-      const proxiedUrl =
-        rewriteSalonImageUrl(uploadedUrl) || uploadedUrl;
-
-      if (kind === "logo") {
-        setLogoPreview(proxiedUrl);
-        setProfileForm((previous) => ({
-          ...previous,
-          logoUrl: uploadedUrl,
-        }));
-      } else {
-        setCoverPreview(proxiedUrl);
-        setProfileForm((previous) => ({
-          ...previous,
-          coverImageUrl: uploadedUrl,
-        }));
+      if (data.saved !== true || data.kind !== kind || typeof data.url !== "string" ||
+          !data.url.startsWith("https://")) {
+        throw new Error("The image save could not be verified. Refresh your salon.");
       }
-
-      flashSuccess(
-        kind === "logo" ? "Salon logo uploaded." : "Cover image uploaded."
-      );
+      const preview: string = data.url;
+      const patch = kind === "logo" ? {logoUrl:preview} : {coverImageUrl:preview};
+      if (kind === "logo") setLogoPreview(preview);
+      else setCoverPreview(preview);
+      setProfileForm(previous => ({...previous,...patch}));
+      setProfileBackup(previous => ({...previous,...patch}));
+      setSalon(previous => previous ? {...previous,...patch} : previous);
+      flashSuccess(kind === "logo" ? "Salon logo saved." : "Cover image saved.");
     } catch (err) {
       if (kind === "logo") {
         setLogoPreview(
@@ -575,6 +568,7 @@ export default function SettingsPage() {
   ) => {
     event.preventDefault();
 
+    if (uploadingImage || saving) return;
     setSaving(true);
     setError(null);
 
@@ -584,6 +578,10 @@ export default function SettingsPage() {
       if (!token) throw new Error("Not authenticated");
       if (!salon?.id) throw new Error("Salon not loaded");
 
+      // An empty value means explicit removal. Never send signed preview URLs.
+      const payload: Partial<typeof profileForm> = {...profileForm};
+      if (profileForm.logoUrl || !profileBackup.logoUrl) delete payload.logoUrl;
+      if (profileForm.coverImageUrl || !profileBackup.coverImageUrl) delete payload.coverImageUrl;
       const response = await fetch(
         `/api/auth/business/salons/${salon.id}`,
         {
@@ -592,7 +590,7 @@ export default function SettingsPage() {
             Authorization: `Bearer ${token}`,
             "Content-Type": "application/json",
           },
-          body: JSON.stringify(profileForm),
+          body: JSON.stringify(payload),
         }
       );
 
@@ -1126,7 +1124,7 @@ export default function SettingsPage() {
                       Salon appearance
                     </h3>
                     <p className="mt-1 text-sm text-[#96897E]">
-                      Make your salon recognisable with a logo and cover image.
+                      Uploads save immediately. To remove an image, select Remove and save your profile.
                     </p>
                   </div>
 
